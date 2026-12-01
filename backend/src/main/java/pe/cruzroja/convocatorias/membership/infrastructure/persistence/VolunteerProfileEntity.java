@@ -1,5 +1,6 @@
 package pe.cruzroja.convocatorias.membership.infrastructure.persistence;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -10,10 +11,20 @@ import pe.cruzroja.convocatorias.membership.domain.Volunteer;
 @Table(name = "volunteer_profiles")
 public class VolunteerProfileEntity {
     @Id private UUID userId;
+
+    @Column(name = "document")
     private String document;
+
+    @Column(name = "phone")
     private String phone;
+
+    @Column(name = "training_level")
     private String trainingLevel;
+
+    @Column(name = "radio_qualified")
     private boolean radioQualified;
+
+    @Column(name = "pilot_qualified")
     private boolean pilotQualified;
 
     protected VolunteerProfileEntity() {}

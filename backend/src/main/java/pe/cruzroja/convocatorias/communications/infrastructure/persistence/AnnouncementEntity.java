@@ -22,7 +22,11 @@ public class AnnouncementEntity {
     @Column(length = 30)
     private String audience;
 
+    // Persisted audit metadata, read reflectively by Hibernate.
+    @Column(name = "published_by")
     private UUID publishedBy;
+
+    @Column(name = "published_at")
     private LocalDateTime publishedAt;
 
     protected AnnouncementEntity() {}
