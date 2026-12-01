@@ -8,7 +8,7 @@ import pe.cruzroja.convocatorias.shared.application.*;
 
 /** Servicio de aplicación compartido por casos de uso, no un controlador ni repositorio SQL. */
 public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipation {
-    public static final List<String> POSITIONS =
+    public static final List<String> AVAILABLE_POSITIONS =
             List.of("RESPONSABLE", "SOCORRISTA", "GRADUADO", "FORMACION", "RADIOPERADOR", "PILOTO");
     private final CalloutRepository repository;
     private final EnrollmentRepository enrollments;
@@ -127,7 +127,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
     }
 
     public boolean qualified(Map<String, Object> c, UUID user, String p) {
-        return POSITIONS.contains(p)
+        return AVAILABLE_POSITIONS.contains(p)
                 && (Set.of("GRADUADO", "FORMACION").contains(p) || capacity(c, p) > 0)
                 && repository.participant(user).qualified(p)
                 && repository.annualEligible(user, time(c, "start_at").getYear());
@@ -139,7 +139,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
 
     public boolean compatible(Map<String, Object> c, UUID user) {
         return !overlap(c, user)
-                && POSITIONS.stream()
+                && AVAILABLE_POSITIONS.stream()
                         .filter(p -> !p.equals("RESPONSABLE"))
                         .anyMatch(p -> qualified(c, user, p));
     }
