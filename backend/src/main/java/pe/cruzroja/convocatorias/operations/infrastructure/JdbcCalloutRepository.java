@@ -79,7 +79,7 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
     }
 
     public boolean overlaps(UUID callout, UUID user, LocalDateTime start, LocalDateTime end) {
-        return db.queryForObject(
+        return requiredScalar(
                         "SELECT count(*) FROM enrollments e JOIN callouts c ON c.id=e.callout_id WHERE e.volunteer_id=? AND e.status='CONFIRMADA' AND c.status<>'CANCELADA' AND c.id<>? AND c.start_at<? AND c.end_at>?",
                         Integer.class,
                         user,
@@ -90,7 +90,7 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
     }
 
     public boolean attended(UUID id, UUID user) {
-        return db.queryForObject(
+        return requiredScalar(
                         "SELECT count(*) FROM attendance_records WHERE callout_id=? AND volunteer_id=? AND check_in IS NOT NULL",
                         Integer.class,
                         id,
@@ -123,7 +123,7 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
     }
 
     public boolean annualEligible(UUID user, int year) {
-        return db.queryForObject(
+        return requiredScalar(
                 "SELECT NOT u.graduated OR EXISTS(SELECT 1 FROM annual_enrollments a WHERE a.user_id=u.id AND a.year=?) FROM users u WHERE u.id=?",
                 Boolean.class,
                 year,
@@ -131,7 +131,7 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
     }
 
     public int nextCodeSequence(String category, int year) {
-        return db.queryForObject(
+        return requiredScalar(
                 "INSERT INTO service_code_counters(category,year,last_value) VALUES (?,?,1) ON CONFLICT(category,year) DO UPDATE SET last_value=service_code_counters.last_value+1 RETURNING last_value",
                 Integer.class,
                 category,
@@ -139,7 +139,7 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
     }
 
     public boolean codeReserved(String code) {
-        return db.queryForObject(
+        return requiredScalar(
                 "SELECT EXISTS(SELECT 1 FROM service_code_history WHERE lower(service_code)=lower(?)) OR EXISTS(SELECT 1 FROM callouts WHERE lower(service_code)=lower(?))",
                 Boolean.class,
                 code,

@@ -112,7 +112,7 @@ public class JdbcVolunteerRepository extends JdbcSupport implements VolunteerRep
     }
 
     public boolean hasPendingChange(UUID user) {
-        return db.queryForObject(
+        return requiredScalar(
                 "SELECT EXISTS(SELECT 1 FROM profile_changes WHERE user_id=?)",
                 Boolean.class,
                 user);
