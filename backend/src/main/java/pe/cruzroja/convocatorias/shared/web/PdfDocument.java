@@ -55,7 +55,7 @@ public final class PdfDocument {
                         }
                         String chunk = remaining.substring(0, length);
                         remaining = remaining.substring(length).stripLeading();
-                        if (y < 60) {
+                        if (stream == null || y < 60) {
                             if (stream != null) stream.close();
                             var page = new PDPage();
                             document.addPage(page);

@@ -135,7 +135,7 @@ public class JdbcAttendanceRepository extends JdbcSupport
     }
 
     public boolean trainingVolunteer(UUID user) {
-        return db.queryForObject(
+        return requiredScalar(
                 "SELECT role='VOLUNTARIO' AND NOT graduated AND status='ACTIVO' FROM users WHERE id=?",
                 Boolean.class,
                 user);
@@ -278,7 +278,7 @@ public class JdbcAttendanceRepository extends JdbcSupport
     }
 
     public boolean closed(YearMonth month) {
-        return db.queryForObject(
+        return requiredScalar(
                         "SELECT count(*) FROM monthly_reports WHERE month=? AND status='APROBADO'",
                         Integer.class,
                         month.atDay(1))
@@ -293,7 +293,7 @@ public class JdbcAttendanceRepository extends JdbcSupport
     }
 
     public double deductionDelta(UUID user, YearMonth month) {
-        return db.queryForObject(
+        return requiredScalar(
                 "SELECT COALESCE(sum(deduction_delta),0) FROM monthly_report_adjustments WHERE month=? AND user_id=?",
                 Double.class,
                 month.atDay(1),

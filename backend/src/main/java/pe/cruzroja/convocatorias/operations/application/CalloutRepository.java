@@ -73,5 +73,22 @@ public interface CalloutRepository {
         public byte[] bytes() {
             return bytes.clone();
         }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof TeamPhoto photo
+                    && Arrays.equals(bytes, photo.bytes)
+                    && Objects.equals(type, photo.type);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Arrays.hashCode(bytes) + Objects.hashCode(type);
+        }
+
+        @Override
+        public String toString() {
+            return "TeamPhoto[bytesHash=" + Arrays.hashCode(bytes) + ", type=" + type + "]";
+        }
     }
 }
