@@ -25,61 +25,89 @@ public class ServiceMaintenance extends UseCaseSupport {
     }
 
     public void refresh() {
-        for (var c : repository.lockDue(now())) {
-            if (ledger.closed(c)) continue;
-            if (Set.of("ABIERTA", "CERRADA").contains(c.get("status"))
-                    && c.get("opened_at") == null) {
-                workflow.synchronize(c);
-                if (!time(c, "deadline").isAfter(now()) && !workflow.complete(c)) {
-                    workflow.cancel(
-                            c,
-                            "No se completaron los puestos obligatorios antes del cierre de inscripciones.");
-                    continue;
-                }
-            }
-            UUID callout = id(c, "id");
-            for (var e : repository.pendingEnrollments(callout))
-                if (!time(c, "start_at").isAfter(now())) {
-                    repository.expire(id(e, "id"), now());
-                    notifyUser(
-                            id(e, "volunteer_id"),
-                            "INSCRIPCION",
-                            c.get("title") + ": solicitud rechazada al inicio.",
-                            "/services?enrollment=" + e.get("id"));
-                }
-            if (time(c, "end_at").isAfter(now())
-                    || !text(c, "kind").equals("SERVICIO")
-                    || text(c, "status").equals("CANCELADA")
-                    || c.get("opened_at") == null && !text(c, "status").equals("FINALIZADA"))
-                continue;
-            for (var e : repository.accepted(callout))
-                repository.ensureAbsence(
-                        id(e, "id"),
-                        id(e, "volunteer_id"),
-                        callout,
-                        c.get("responsible_id") == null
-                                ? id(e, "volunteer_id")
-                                : id(c, "responsible_id"));
-            repository.markUnattended(callout);
-            if (!time(c, "end_at").plusDays(7).isAfter(now()))
-                for (var a : repository.lockPendingAttendance(callout)) {
-                    boolean complete = time(a, "check_in") != null && time(a, "check_out") != null;
-                    double hours =
-                            complete
-                                    ? ServiceRules.serviceCredit(
-                                            time(c, "start_at"),
-                                            time(c, "end_at"),
-                                            time(a, "check_in"),
-                                            time(a, "check_out"))
-                                    : 0;
-                    repository.autoConfirm(id(a, "id"), complete, hours);
-                    notifyUser(
-                            id(a, "volunteer_id"),
-                            "ASISTENCIA",
-                            "Asistencia cerrada a los 7 días: " + hours + " h. " + c.get("title"),
-                            "/services?attendance=" + a.get("id"));
-                }
+        for (var callout : repository.lockDue(now())) refreshCallout(callout);
+        preparePreviousMonth();
+    }
+
+    private void refreshCallout(Map<String, Object> callout) {
+        if (ledger.closed(callout) || cancelIncompleteCallout(callout)) return;
+        expirePendingEnrollments(callout);
+        if (!requiresAttendanceClosure(callout)) return;
+        registerAbsences(callout);
+        if (!time(callout, "end_at").plusDays(7).isAfter(now())) {
+            for (var attendance : repository.lockPendingAttendance(id(callout, "id")))
+                confirmAttendance(callout, attendance);
         }
+    }
+
+    private boolean cancelIncompleteCallout(Map<String, Object> callout) {
+        if (!Set.of("ABIERTA", "CERRADA").contains(callout.get("status"))
+                || callout.get("opened_at") != null) return false;
+        workflow.synchronize(callout);
+        if (time(callout, "deadline").isAfter(now()) || workflow.complete(callout)) return false;
+        workflow.cancel(
+                callout,
+                "No se completaron los puestos obligatorios antes del cierre de inscripciones.");
+        return true;
+    }
+
+    private void expirePendingEnrollments(Map<String, Object> callout) {
+        // Preserve the read/lock order: pending rows are loaded before checking the start time.
+        var pending = repository.pendingEnrollments(id(callout, "id"));
+        for (var enrollment : pending) {
+            if (!time(callout, "start_at").isAfter(now())) {
+                repository.expire(id(enrollment, "id"), now());
+                notifyUser(
+                        id(enrollment, "volunteer_id"),
+                        "INSCRIPCION",
+                        callout.get("title") + ": solicitud rechazada al inicio.",
+                        "/services?enrollment=" + enrollment.get("id"));
+            }
+        }
+    }
+
+    private boolean requiresAttendanceClosure(Map<String, Object> callout) {
+        return !time(callout, "end_at").isAfter(now())
+                && text(callout, "kind").equals("SERVICIO")
+                && !text(callout, "status").equals("CANCELADA")
+                && (callout.get("opened_at") != null
+                        || text(callout, "status").equals("FINALIZADA"));
+    }
+
+    private void registerAbsences(Map<String, Object> callout) {
+        UUID calloutId = id(callout, "id");
+        for (var enrollment : repository.accepted(calloutId)) {
+            UUID volunteer = id(enrollment, "volunteer_id");
+            UUID responsible =
+                    callout.get("responsible_id") == null
+                            ? volunteer
+                            : id(callout, "responsible_id");
+            repository.ensureAbsence(id(enrollment, "id"), volunteer, calloutId, responsible);
+        }
+        repository.markUnattended(calloutId);
+    }
+
+    private void confirmAttendance(
+            Map<String, Object> callout, Map<String, Object> attendance) {
+        boolean complete =
+                time(attendance, "check_in") != null && time(attendance, "check_out") != null;
+        double hours =
+                complete
+                        ? ServiceRules.serviceCredit(
+                                time(callout, "start_at"),
+                                time(callout, "end_at"),
+                                time(attendance, "check_in"),
+                                time(attendance, "check_out"))
+                        : 0;
+        repository.autoConfirm(id(attendance, "id"), complete, hours);
+        notifyUser(
+                id(attendance, "volunteer_id"),
+                "ASISTENCIA",
+                "Asistencia cerrada a los 7 días: " + hours + " h. " + callout.get("title"),
+                "/services?attendance=" + attendance.get("id"));
+    }
+
+    private void preparePreviousMonth() {
         var month = YearMonth.from(now()).minusMonths(1);
         if (repository.prepareReport(month))
             for (var user : repository.chiefs())

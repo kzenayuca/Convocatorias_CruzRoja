@@ -3,6 +3,7 @@ package pe.cruzroja.convocatorias.operations.application;
 import static pe.cruzroja.convocatorias.shared.application.Projection.id;
 import static pe.cruzroja.convocatorias.shared.application.Projection.text;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentRepository;
@@ -11,6 +12,7 @@ import pe.cruzroja.convocatorias.shared.application.UseCaseSupport;
 
 /** Construye la representación pública de una convocatoria. */
 public class CalloutPresentation extends UseCaseSupport {
+    private static final String STATUS = "status";
     private final CalloutRepository repository;
     private final EnrollmentRepository enrollments;
     private final CalloutWorkflow workflow;
@@ -33,46 +35,50 @@ public class CalloutPresentation extends UseCaseSupport {
         callout.put("can_operate", workflow.canOperate(callout));
         callout.put("can_view_team", workflow.canEdit(callout));
         callout.put("can_upload_photo", workflow.canOperate(callout));
-        callout.put(
-                "eligible_positions",
-                CalloutWorkflow.POSITIONS.stream()
-                        .filter(
-                                position ->
-                                        !Set.of("RESPONSABLE", "FORMACION").contains(position)
-                                                && (!position.equals("GRADUADO")
-                                                        || workflow.capacity(callout, "GRADUADO")
-                                                                > 0)
-                                                && workflow.qualified(
-                                                        callout, actor().id(), position))
-                        .toList());
+        callout.put("eligible_positions", eligiblePositions(callout));
         var own = enrollments.byUser(id(callout, "id"), actor().id(), false);
-        callout.put(
-                "my_enrollment",
-                own.isEmpty()
-                        ? null
-                        : Map.of(
-                                "id",
-                                own.get(0).get("id"),
-                                "status",
-                                own.get(0).get("status"),
-                                "position",
-                                own.get(0).get("position")));
-        callout.put("contact", "Consultar a jefatura");
-        if ((chief() || !own.isEmpty() && "CONFIRMADA".equals(own.get(0).get("status")))
+        callout.put("my_enrollment", ownEnrollment(own));
+        callout.put("contact", contact(callout, own));
+        callout.put("coverage", workflow.complete(callout) ? "COMPLETA" : "PENDIENTE");
+        callout.put("execution", execution(callout));
+        return callout;
+    }
+
+    private List<String> eligiblePositions(Map<String, Object> callout) {
+        return CalloutWorkflow.AVAILABLE_POSITIONS.stream()
+                .filter(position -> eligible(callout, position))
+                .toList();
+    }
+
+    private boolean eligible(Map<String, Object> callout, String position) {
+        return !Set.of("RESPONSABLE", "FORMACION").contains(position)
+                && (!position.equals("GRADUADO") || workflow.capacity(callout, "GRADUADO") > 0)
+                && workflow.qualified(callout, actor().id(), position);
+    }
+
+    private Map<String, Object> ownEnrollment(List<Map<String, Object>> own) {
+        if (own.isEmpty()) return null;
+        return Map.of(
+                "id", own.get(0).get("id"),
+                STATUS, own.get(0).get(STATUS),
+                "position", own.get(0).get("position"));
+    }
+
+    private String contact(Map<String, Object> callout, List<Map<String, Object>> own) {
+        if ((chief() || !own.isEmpty() && "CONFIRMADA".equals(own.get(0).get(STATUS)))
                 && callout.get("responsible_id") != null) {
             String phone =
                     repository.responsiblePhone(id(callout, "id"), id(callout, "responsible_id"));
-            if (phone != null && !phone.isBlank()) callout.put("contact", phone);
+            if (phone != null && !phone.isBlank()) return phone;
         }
-        callout.put("coverage", workflow.complete(callout) ? "COMPLETA" : "PENDIENTE");
-        callout.put(
-                "execution",
-                text(callout, "status").equals("CANCELADA")
-                        ? "CANCELADO"
-                        : callout.get("closed_at") != null
-                                        || text(callout, "status").equals("FINALIZADA")
-                                ? "FINALIZADO"
-                                : callout.get("opened_at") != null ? "EN CURSO" : "PROGRAMADO");
-        return callout;
+        return "Consultar a jefatura";
+    }
+
+    private String execution(Map<String, Object> callout) {
+        if (text(callout, STATUS).equals("CANCELADA")) return "CANCELADO";
+        if (callout.get("closed_at") != null || text(callout, STATUS).equals("FINALIZADA"))
+            return "FINALIZADO";
+        if (callout.get("opened_at") != null) return "EN CURSO";
+        return "PROGRAMADO";
     }
 }
