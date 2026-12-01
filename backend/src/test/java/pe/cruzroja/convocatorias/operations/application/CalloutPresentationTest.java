@@ -60,7 +60,8 @@ class CalloutPresentationTest {
         var callout = callout("ABIERTA");
         callout.put("responsible_id", responsible);
         var enrollment =
-                Map.<String, Object>of("id", user, "status", "CONFIRMADA", "position", "SOCORRISTA");
+                Map.<String, Object>of(
+                        "id", user, "status", "CONFIRMADA", "position", "SOCORRISTA");
         when(enrollments.byUser(calloutId, user, false)).thenReturn(List.of(enrollment));
         when(repository.responsiblePhone(calloutId, responsible)).thenReturn("900000001");
         presentation.present(callout);

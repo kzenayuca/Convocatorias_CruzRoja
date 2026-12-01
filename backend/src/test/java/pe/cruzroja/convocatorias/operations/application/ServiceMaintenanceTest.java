@@ -116,12 +116,19 @@ class ServiceMaintenanceTest {
     private Map<String, Object> endedService() {
         return new HashMap<>(
                 Map.of(
-                        "id", calloutId,
-                        "status", "FINALIZADA",
-                        "kind", "SERVICIO",
-                        "title", "Servicio de prueba",
-                        "opened_at", NOW.minusDays(8),
-                        "start_at", NOW.minusDays(8),
-                        "end_at", NOW.minusDays(7)));
+                        "id",
+                        calloutId,
+                        "status",
+                        "FINALIZADA",
+                        "kind",
+                        "SERVICIO",
+                        "title",
+                        "Servicio de prueba",
+                        "opened_at",
+                        NOW.minusDays(8),
+                        "start_at",
+                        NOW.minusDays(8),
+                        "end_at",
+                        NOW.minusDays(7)));
     }
 }

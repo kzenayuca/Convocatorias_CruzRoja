@@ -87,8 +87,7 @@ public class ServiceMaintenance extends UseCaseSupport {
         repository.markUnattended(calloutId);
     }
 
-    private void confirmAttendance(
-            Map<String, Object> callout, Map<String, Object> attendance) {
+    private void confirmAttendance(Map<String, Object> callout, Map<String, Object> attendance) {
         boolean complete =
                 time(attendance, "check_in") != null && time(attendance, "check_out") != null;
         double hours =

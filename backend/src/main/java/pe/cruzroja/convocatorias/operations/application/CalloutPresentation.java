@@ -59,9 +59,12 @@ public class CalloutPresentation extends UseCaseSupport {
     private Map<String, Object> ownEnrollment(List<Map<String, Object>> own) {
         if (own.isEmpty()) return null;
         return Map.of(
-                "id", own.get(0).get("id"),
-                STATUS, own.get(0).get(STATUS),
-                "position", own.get(0).get("position"));
+                "id",
+                own.get(0).get("id"),
+                STATUS,
+                own.get(0).get(STATUS),
+                "position",
+                own.get(0).get("position"));
     }
 
     private String contact(Map<String, Object> callout, List<Map<String, Object>> own) {
