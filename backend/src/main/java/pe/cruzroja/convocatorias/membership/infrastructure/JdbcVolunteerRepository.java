@@ -10,6 +10,11 @@ import pe.cruzroja.convocatorias.shared.application.NotFound;
 import pe.cruzroja.convocatorias.shared.infrastructure.JdbcSupport;
 
 public class JdbcVolunteerRepository extends JdbcSupport implements VolunteerRepository {
+    private static final String SURNAMES_COLUMN = "surnames";
+    private static final String EMAIL_COLUMN = "email";
+    private static final String OCCUPATION_COLUMN = "occupation";
+    private static final String DOCUMENT_COLUMN = "document";
+
     public JdbcVolunteerRepository(JdbcTemplate db) {
         super(db);
     }
@@ -22,14 +27,14 @@ public class JdbcVolunteerRepository extends JdbcSupport implements VolunteerRep
                     new VolunteerProfile(
                             result.getObject("id", UUID.class),
                             result.getString("name"),
-                            result.getString("surnames"),
-                            result.getString("email"),
+                            result.getString(SURNAMES_COLUMN),
+                            result.getString(EMAIL_COLUMN),
                             result.getString("role"),
                             result.getBoolean("graduated"),
                             result.getString("status"),
-                            result.getString("occupation"),
+                            result.getString(OCCUPATION_COLUMN),
                             result.getString("review_comment"),
-                            result.getString("document"),
+                            result.getString(DOCUMENT_COLUMN),
                             result.getString("phone"),
                             result.getString("availability"),
                             result.getObject("radio_qualified", Boolean.class),
@@ -40,10 +45,10 @@ public class JdbcVolunteerRepository extends JdbcSupport implements VolunteerRep
                     new PendingProfileChange(
                             result.getObject("user_id", UUID.class),
                             result.getString("name"),
-                            result.getString("surnames"),
-                            result.getString("email"),
-                            result.getString("document"),
-                            result.getString("occupation"),
+                            result.getString(SURNAMES_COLUMN),
+                            result.getString(EMAIL_COLUMN),
+                            result.getString(DOCUMENT_COLUMN),
+                            result.getString(OCCUPATION_COLUMN),
                             result.getObject("submitted_at", LocalDateTime.class),
                             result.getObject("request_id", UUID.class));
 
@@ -53,10 +58,10 @@ public class JdbcVolunteerRepository extends JdbcSupport implements VolunteerRep
                             result.getObject("id", UUID.class),
                             result.getObject("user_id", UUID.class),
                             result.getString("name"),
-                            result.getString("surnames"),
-                            result.getString("email"),
-                            result.getString("document"),
-                            result.getString("occupation"),
+                            result.getString(SURNAMES_COLUMN),
+                            result.getString(EMAIL_COLUMN),
+                            result.getString(DOCUMENT_COLUMN),
+                            result.getString(OCCUPATION_COLUMN),
                             result.getObject("submitted_at", LocalDateTime.class),
                             result.getString("status"),
                             result.getString("resolution_comment"),
