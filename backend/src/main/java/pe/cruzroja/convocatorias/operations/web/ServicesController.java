@@ -67,9 +67,9 @@ public class ServicesController {
     @PostMapping("/callouts/{id}/photo")
     public void photo(@PathVariable UUID id, @RequestParam MultipartFile file)
             throws java.io.IOException {
-        if (file.getSize() > 10 * 1024 * 1024)
+        if (file.getSize() > 10L * 1024 * 1024)
             throw new org.springframework.web.multipart.MaxUploadSizeExceededException(
-                    10 * 1024 * 1024);
+                    10L * 1024 * 1024);
         useCases.photo(id, file.getBytes());
     }
 

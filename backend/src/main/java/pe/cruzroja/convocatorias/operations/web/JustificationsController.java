@@ -64,8 +64,8 @@ public class JustificationsController {
 
     static byte[] bytes(MultipartFile file) throws IOException {
         if (file == null) return null;
-        if (file.getSize() > 10 * 1024 * 1024)
-            throw new MaxUploadSizeExceededException(10 * 1024 * 1024);
+        if (file.getSize() > 10L * 1024 * 1024)
+            throw new MaxUploadSizeExceededException(10L * 1024 * 1024);
         return file.getBytes();
     }
 }
