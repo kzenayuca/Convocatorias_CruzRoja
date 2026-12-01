@@ -37,7 +37,9 @@ public class AnnualEnrollmentEntity {
         private UUID userId;
         private int year;
 
-        public Key() {}
+        public Key() {
+            // Required by JPA to instantiate and populate the composite identifier.
+        }
 
         @Override
         public boolean equals(Object other) {

@@ -13,8 +13,14 @@ import pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentReposito
 @Table(name = "graduation_history")
 public class GraduationHistoryEntity {
     @Id private UUID id;
+
+    @Column(name = "user_id")
     private UUID userId;
+
+    @Column(name = "approved_by")
     private UUID approvedBy;
+
+    @Column(name = "approved_at")
     private LocalDateTime approvedAt;
 
     @Column(precision = 12, scale = 4)

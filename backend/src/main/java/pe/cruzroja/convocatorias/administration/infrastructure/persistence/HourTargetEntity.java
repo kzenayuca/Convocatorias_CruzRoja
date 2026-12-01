@@ -18,7 +18,11 @@ public class HourTargetEntity {
     @Column(precision = 10, scale = 2)
     private BigDecimal hours;
 
+    // Hibernate reads these audit fields through field access, not Java getters.
+    @Column(name = "updated_by")
     private UUID updatedBy;
+
+    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
     protected HourTargetEntity() {}
