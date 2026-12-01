@@ -13,6 +13,7 @@ import org.hibernate.annotations.Immutable;
 @Table(name = "users")
 public class NoticeRecipientEntity {
     @Id private UUID id;
+
     // Referenced by JPQL in JpaNoticeRepository; not unused Java state.
     @Column(name = "role")
     private String role;

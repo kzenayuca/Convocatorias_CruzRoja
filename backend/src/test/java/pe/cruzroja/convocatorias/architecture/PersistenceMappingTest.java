@@ -20,13 +20,20 @@ class PersistenceMappingTest {
     @Test
     void auditFieldsRemainMappedToTheirExistingColumns() throws Exception {
         assertColumns(
-                HourTargetEntity.class, Map.of("updatedBy", "updated_by", "updatedAt", "updated_at"));
+                HourTargetEntity.class,
+                Map.of("updatedBy", "updated_by", "updatedAt", "updated_at"));
         assertColumns(
                 AnnouncementEntity.class,
                 Map.of("publishedBy", "published_by", "publishedAt", "published_at"));
         assertColumns(
                 GraduationHistoryEntity.class,
-                Map.of("userId", "user_id", "approvedBy", "approved_by", "approvedAt", "approved_at"));
+                Map.of(
+                        "userId",
+                        "user_id",
+                        "approvedBy",
+                        "approved_by",
+                        "approvedAt",
+                        "approved_at"));
     }
 
     @Test
