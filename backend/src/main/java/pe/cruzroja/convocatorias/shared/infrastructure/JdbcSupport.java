@@ -11,6 +11,12 @@ public abstract class JdbcSupport {
         this.db = db;
     }
 
+    /** Scalar queries used as primitives must never silently turn SQL NULL into a value. */
+    protected <T> T requiredScalar(String sql, Class<T> type, Object... args) {
+        return Objects.requireNonNull(
+                db.queryForObject(sql, type, args), "La consulta escalar devolvió SQL NULL.");
+    }
+
     protected Map<String, Object> row(String sql, Object... args) {
         var rows = rows(sql, args);
         if (rows.isEmpty()) throw new NotFound();

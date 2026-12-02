@@ -77,6 +77,9 @@ python3 tools/build_model.py --check backend/target/model/Convocatorias.mdj
 
 ## Pruebas
 
+Ejemplos JUnit (familia xUnit), dobles Mockito y ejecución selectiva:
+[pruebas unitarias y dobles](PRUEBAS_UNITARIAS.md).
+
 - Frontend: Vitest + jsdom + React Testing Library, sin API ni base de datos reales.
   `npm test` ejecuta una vez; `npm run test:watch` observa cambios localmente.
   Las pruebas de caracterización protegen `useData`, formularios y acciones antes de refactorizar.
@@ -111,6 +114,9 @@ JaCoCo, lo cierra normalmente y produce su reporte separado. No sumar porcentaje
 Spotless no sustituye SonarLint; un análisis sin hallazgos no garantiza ausencia de vulnerabilidades.
 
 ## Integración continua
+
+El laboratorio Jenkins tiene su pipeline en `Jenkinsfile` y su configuración en
+[JENKINS.md](JENKINS.md). GitHub Actions se mantiene como respaldo independiente.
 
 `.github/workflows/ci.yml` construye backend/frontend, ejecuta integración PostgreSQL efímera,
 comprueba formato y ejecuta Selenium con cobertura backend. Se conservan reportes y diagnóstico.

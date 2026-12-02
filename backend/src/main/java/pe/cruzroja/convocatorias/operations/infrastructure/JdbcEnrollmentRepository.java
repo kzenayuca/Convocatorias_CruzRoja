@@ -46,14 +46,14 @@ public class JdbcEnrollmentRepository extends JdbcSupport implements EnrollmentR
     }
 
     public int pendingReplacements(UUID id) {
-        return db.queryForObject(
+        return requiredScalar(
                 "SELECT count(*) FROM enrollments WHERE replacement_for=? AND status='PENDIENTE_REEMPLAZO'",
                 Integer.class,
                 id);
     }
 
     public boolean replacementRequested(UUID callout, UUID user) {
-        return db.queryForObject(
+        return requiredScalar(
                         "SELECT count(*) FROM enrollments e WHERE e.callout_id=? AND e.volunteer_id=? AND (e.cancellation_requested_at IS NOT NULL OR EXISTS(SELECT 1 FROM enrollments p WHERE p.replacement_for=e.id AND p.status='PENDIENTE_REEMPLAZO'))",
                         Integer.class,
                         callout,

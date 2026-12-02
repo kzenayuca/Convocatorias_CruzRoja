@@ -7,6 +7,8 @@ import pe.cruzroja.convocatorias.membership.domain.Volunteer;
 import pe.cruzroja.convocatorias.shared.application.*;
 
 public class AccountsUseCases extends UseCaseSupport {
+    private static final String ACCOUNT_NOTIFICATION = "CUENTA";
+    private static final String PROFILE_NOTIFICATION = "PERFIL";
     private final VolunteerRepository repository;
     private final PasswordHasher passwords;
     private final ServiceParticipation participation;
@@ -37,7 +39,7 @@ public class AccountsUseCases extends UseCaseSupport {
             required(email, 180, "Correo");
             required(occupation, 160, "Ocupación");
             valid(email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"), "Correo no válido.");
-            valid(document != null && document.matches("[0-9]{8}"), "El DNI debe tener 8 dígitos.");
+            valid(document != null && document.matches("\\d{8}"), "El DNI debe tener 8 dígitos.");
         }
     }
 
@@ -86,7 +88,7 @@ public class AccountsUseCases extends UseCaseSupport {
         for (var chief : repository.chiefs())
             notifyUser(
                     chief,
-                    "CUENTA",
+                    ACCOUNT_NOTIFICATION,
                     registration.profile().name()
                             + " "
                             + registration.profile().surnames()
@@ -94,7 +96,7 @@ public class AccountsUseCases extends UseCaseSupport {
                     "/users?user=" + volunteerId);
         notifyUser(
                 volunteerId,
-                "CUENTA",
+                ACCOUNT_NOTIFICATION,
                 "Tu solicitud de cuenta está pendiente de Jefatura.",
                 "/profile?section=condition");
         return new RegistrationReceipt(
@@ -121,7 +123,7 @@ public class AccountsUseCases extends UseCaseSupport {
         for (var chief : repository.chiefs())
             notifyUser(
                     chief,
-                    "PERFIL",
+                    PROFILE_NOTIFICATION,
                     currentProfile.name()
                             + " "
                             + currentProfile.surnames()
@@ -129,7 +131,7 @@ public class AccountsUseCases extends UseCaseSupport {
                     "/users?change=" + requestId);
         notifyUser(
                 actor().id(),
-                "PERFIL",
+                PROFILE_NOTIFICATION,
                 "Cambio de perfil enviado. Está pendiente de Jefatura.",
                 "/profile?request=" + requestId);
     }
@@ -175,7 +177,7 @@ public class AccountsUseCases extends UseCaseSupport {
         repository.deleteChange(volunteerId);
         notifyUser(
                 volunteerId,
-                "PERFIL",
+                PROFILE_NOTIFICATION,
                 "Cambio de perfil "
                         + (decision.approved() ? "aprobado: " : "rechazado: ")
                         + decision.comment(),
@@ -225,7 +227,7 @@ public class AccountsUseCases extends UseCaseSupport {
     private void notifyAccountReview(UUID volunteerId, Review review) {
         notifyUser(
                 volunteerId,
-                "CUENTA",
+                ACCOUNT_NOTIFICATION,
                 "Revisión de cuenta: "
                         + review.status()
                         + ". Condición: "

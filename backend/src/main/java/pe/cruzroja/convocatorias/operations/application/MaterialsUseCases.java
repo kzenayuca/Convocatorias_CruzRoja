@@ -8,6 +8,9 @@ import pe.cruzroja.convocatorias.operations.domain.MaterialRequest;
 import pe.cruzroja.convocatorias.shared.application.*;
 
 public class MaterialsUseCases extends UseCaseSupport {
+    private static final String RECEIVED_QUANTITY = "received_quantity";
+    private static final String PENDING_LABEL = "Pendiente";
+
     private final MaterialRepository repository;
     private final CalloutRepository callouts;
     private final CalloutWorkflow workflow;
@@ -70,7 +73,7 @@ public class MaterialsUseCases extends UseCaseSupport {
         new MaterialRequest(
                         id,
                         ((Number) m.get("quantity")).intValue(),
-                        ((Number) m.get("received_quantity")).intValue(),
+                        ((Number) m.get(RECEIVED_QUANTITY)).intValue(),
                         m.get("received_at") != null,
                         m.get("returned_at") != null)
                 .requireHandover(r.action(), r.quantity());
@@ -85,7 +88,7 @@ public class MaterialsUseCases extends UseCaseSupport {
                         + ": devuelto "
                         + r.quantity()
                         + " de "
-                        + m.get("received_quantity")
+                        + m.get(RECEIVED_QUANTITY)
                         + ". "
                         + r.observations());
     }
@@ -94,7 +97,7 @@ public class MaterialsUseCases extends UseCaseSupport {
         var rows = list(id);
         var c = callouts.view(id);
         var lines = new ArrayList<String>();
-        lines.add("Código: " + Objects.toString(c.get("service_code"), "Pendiente"));
+        lines.add("Código: " + Objects.toString(c.get("service_code"), PENDING_LABEL));
         lines.add("Lugar: " + c.get("location") + " | Inicio: " + c.get("start_at"));
         lines.add("");
         for (var m : rows) {
@@ -102,14 +105,14 @@ public class MaterialsUseCases extends UseCaseSupport {
             lines.add("Detalle: " + m.get("details"));
             lines.add(
                     "Recibido: "
-                            + m.get("received_quantity")
+                            + m.get(RECEIVED_QUANTITY)
                             + " | Devuelto: "
                             + m.get("returned_quantity"));
             lines.add(
                     "Recibe: "
-                            + Objects.toString(m.get("received_name"), "Pendiente")
+                            + Objects.toString(m.get("received_name"), PENDING_LABEL)
                             + " | Devuelve: "
-                            + Objects.toString(m.get("returned_name"), "Pendiente"));
+                            + Objects.toString(m.get("returned_name"), PENDING_LABEL));
             if (m.get("condition_note") != null)
                 lines.add("Observaciones: " + m.get("condition_note"));
             lines.add("");

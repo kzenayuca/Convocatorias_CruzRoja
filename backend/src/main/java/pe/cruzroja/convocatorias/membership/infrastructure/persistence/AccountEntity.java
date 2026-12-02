@@ -12,13 +12,29 @@ import pe.cruzroja.convocatorias.membership.domain.Volunteer;
 @Table(name = "users")
 public class AccountEntity {
     @Id private UUID id;
+
+    @Column(name = "name")
     private String name;
+
+    @Column(name = "surnames")
     private String surnames;
+
+    @Column(name = "email")
     private String email;
+
+    @Column(name = "password_hash")
     private String passwordHash;
+
+    @Column(name = "role")
     private String role;
+
+    @Column(name = "graduated")
     private boolean graduated;
+
+    @Column(name = "status")
     private String status;
+
+    @Column(name = "occupation")
     private String occupation;
 
     @Column(columnDefinition = "text")
