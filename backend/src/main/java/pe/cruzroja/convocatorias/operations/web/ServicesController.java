@@ -1,6 +1,7 @@
 package pe.cruzroja.convocatorias.operations.web;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
@@ -8,12 +9,56 @@ import org.springframework.web.multipart.MultipartFile;
 import pe.cruzroja.convocatorias.operations.application.ResponsibleManagement.Responsible;
 import pe.cruzroja.convocatorias.operations.application.ResponsibleManagement.ResponsibleChange;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
-import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.*;
+import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Callout;
+import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Operation;
+import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Reason;
+import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Review;
+import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Status;
+import pe.cruzroja.convocatorias.operations.domain.ServiceWindow;
+import pe.cruzroja.convocatorias.operations.domain.TeamCapacity;
 import pe.cruzroja.convocatorias.shared.web.PdfDocument;
 
 @RestController
 @RequestMapping("/api/v1")
 public class ServicesController {
+    public record CalloutRequest(
+            String title,
+            String description,
+            LocalDateTime start,
+            LocalDateTime end,
+            LocalDateTime deadline,
+            String location,
+            String requirements,
+            Integer totalVolunteers,
+            int radioSlots,
+            int pilotSlots,
+            String kind,
+            String area,
+            String code,
+            String serviceType,
+            int graduateSlots,
+            String category) {
+        public Callout toCommand() {
+            if (totalVolunteers == null || totalVolunteers < 1 || totalVolunteers > 10000)
+                throw new IllegalArgumentException("Total no válido.");
+            var capacity =
+                    new TeamCapacity(totalVolunteers, graduateSlots, radioSlots, pilotSlots);
+            var window = new ServiceWindow(start, end, deadline);
+            return new Callout(
+                    title,
+                    description,
+                    window,
+                    location,
+                    requirements,
+                    capacity,
+                    kind,
+                    area,
+                    code,
+                    serviceType,
+                    category);
+        }
+    }
+
     private final ServicesUseCases useCases;
 
     public ServicesController(ServicesUseCases useCases) {
@@ -32,13 +77,13 @@ public class ServicesController {
     }
 
     @PostMapping("/callouts")
-    public Map<String, UUID> create(@RequestBody Callout r) {
-        return useCases.create(r);
+    public Map<String, UUID> create(@RequestBody CalloutRequest r) {
+        return useCases.create(r.toCommand());
     }
 
     @PutMapping("/callouts/{id}")
-    public void edit(@PathVariable UUID id, @RequestBody Callout r) {
-        useCases.edit(id, r);
+    public void edit(@PathVariable UUID id, @RequestBody CalloutRequest r) {
+        useCases.edit(id, r.toCommand());
     }
 
     @PostMapping("/callouts/{id}/status")

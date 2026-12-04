@@ -68,22 +68,22 @@ public class CalloutEntity {
     public void apply(ServicesUseCases.Callout request, String code) {
         title = request.title();
         description = request.description();
-        startAt = request.start();
-        endAt = request.end();
-        deadline = request.deadline();
+        startAt = request.window().start();
+        endAt = request.window().end();
+        deadline = request.window().deadline();
         location = request.location();
         requirements = request.requirements();
         kind = request.kind();
         area = request.area();
         serviceCode = code;
         serviceType = request.serviceType();
-        totalVolunteers = request.totalVolunteers();
+        totalVolunteers = request.capacity().total();
         capacity = totalVolunteers;
         minimumParticipants = totalVolunteers;
-        socorristaSlots = totalVolunteers - request.radioSlots() - request.pilotSlots();
-        graduateSlots = request.graduateSlots();
-        radioSlots = request.radioSlots();
-        pilotSlots = request.pilotSlots();
+        socorristaSlots = totalVolunteers - request.capacity().radio() - request.capacity().pilots();
+        graduateSlots = request.capacity().graduates();
+        radioSlots = request.capacity().radio();
+        pilotSlots = request.capacity().pilots();
         traineeSlots = 0;
     }
 
