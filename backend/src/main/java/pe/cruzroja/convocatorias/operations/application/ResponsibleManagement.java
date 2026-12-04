@@ -4,6 +4,7 @@ import static pe.cruzroja.convocatorias.shared.application.Projection.id;
 import static pe.cruzroja.convocatorias.shared.application.Projection.text;
 import static pe.cruzroja.convocatorias.shared.application.Projection.time;
 import static pe.cruzroja.convocatorias.shared.domain.Rules.valid;
+import static pe.cruzroja.convocatorias.shared.domain.Rules.required;
 
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,15 @@ public class ResponsibleManagement extends UseCaseSupport {
         this.ledger = ledger;
     }
 
+    public record Responsible(UUID userId) {}
+
+    public record ResponsibleChange(UUID expectedResponsibleId, UUID userId, String reason) {
+        public ResponsibleChange {
+            valid(expectedResponsibleId != null, "Indica el responsable actual.");
+            required(reason, 2000, "Motivo");
+        }
+    }
+
     public List<Map<String, Object>> candidates(UUID calloutId) {
         require(chief(), "Solo jefatura asigna responsables.");
         var callout = repository.snapshot(calloutId, false);
@@ -43,14 +53,14 @@ public class ResponsibleManagement extends UseCaseSupport {
                 .toList();
     }
 
-    public void assign(UUID calloutId, ServicesUseCases.Responsible request) {
+    public void assign(UUID calloutId, Responsible request) {
         require(chief(), "Solo jefatura asigna responsables.");
         var callout = workflow.locked(calloutId);
         workflow.model(callout).requireInitialResponsible(request.userId());
         setResponsible(callout, request.userId(), "Asignación inicial por jefatura");
     }
 
-    public void change(UUID calloutId, ServicesUseCases.ResponsibleChange request) {
+    public void change(UUID calloutId, ResponsibleChange request) {
         require(chief(), "Solo jefatura cambia o retira responsables.");
         var callout = workflow.locked(calloutId);
         workflow.model(callout)

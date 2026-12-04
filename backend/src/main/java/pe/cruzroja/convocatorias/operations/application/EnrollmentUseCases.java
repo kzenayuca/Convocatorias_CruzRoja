@@ -2,6 +2,7 @@ package pe.cruzroja.convocatorias.operations.application;
 
 import static pe.cruzroja.convocatorias.shared.application.Projection.*;
 import static pe.cruzroja.convocatorias.shared.domain.Rules.valid;
+import static pe.cruzroja.convocatorias.shared.domain.Rules.required;
 
 import java.util.List;
 import java.util.Map;
@@ -33,11 +34,25 @@ public class EnrollmentUseCases extends UseCaseSupport {
         this.workflow = workflow;
     }
 
-    public void enroll(UUID id, ServicesUseCases.EnrollmentRequest request) {
+    public record EnrollmentRequest(
+            boolean requirementsAccepted, String position, UUID replacementFor) {
+        public EnrollmentRequest {
+            required(position, 30, "Puesto");
+        }
+    }
+
+    public record Assignment(UUID userId, String position, boolean requirementsVerified) {
+        public Assignment {
+            valid(userId != null, "Selecciona una persona.");
+            required(position, 30, "Puesto");
+        }
+    }
+
+    public void enroll(UUID id, EnrollmentRequest request) {
         enrollFor(id, actor().id(), request, false);
     }
 
-    public void assign(UUID id, ServicesUseCases.Assignment request) {
+    public void assign(UUID id, Assignment request) {
         require(chief(), "Solo jefatura puede inscribir directamente a otra persona.");
         valid(
                 request.requirementsVerified(),
@@ -45,7 +60,7 @@ public class EnrollmentUseCases extends UseCaseSupport {
         enrollFor(
                 id,
                 request.userId(),
-                new ServicesUseCases.EnrollmentRequest(true, request.position(), null),
+                new EnrollmentRequest(true, request.position(), null),
                 true);
     }
 
@@ -69,7 +84,7 @@ public class EnrollmentUseCases extends UseCaseSupport {
     }
 
     private void enrollFor(
-            UUID id, UUID user, ServicesUseCases.EnrollmentRequest request, boolean assigned) {
+            UUID id, UUID user, EnrollmentRequest request, boolean assigned) {
         valid(
                 request.replacementFor() == null,
                 "Los reemplazos se solicitan en Justificaciones y solo Jefatura puede asignarlos.");

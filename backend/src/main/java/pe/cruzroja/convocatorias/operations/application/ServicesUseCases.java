@@ -29,6 +29,43 @@ public class ServicesUseCases extends UseCaseSupport {
             ImageInspector images,
             ExecutionContext context,
             NotificationPublisher notifications) {
+        this(
+                repository,
+                enrollments,
+                maintenance,
+                workflow,
+                ledger,
+                images,
+                new EnrollmentUseCases(
+                        repository, enrollments, workflow, context, notifications),
+                new ResponsibleManagement(
+                        repository, enrollments, workflow, ledger, context, notifications),
+                new CalloutPresentation(repository, enrollments, workflow, context),
+                new CalloutDocuments(
+                        repository,
+                        maintenance,
+                        new CalloutPresentation(repository, enrollments, workflow, context),
+                        workflow,
+                        enrollments,
+                        context,
+                        notifications),
+                context,
+                notifications);
+    }
+
+    public ServicesUseCases(
+            CalloutRepository repository,
+            EnrollmentRepository enrollments,
+            ServiceMaintenance maintenance,
+            CalloutWorkflow workflow,
+            MonthlyLedger ledger,
+            ImageInspector images,
+            EnrollmentUseCases registration,
+            ResponsibleManagement responsibleManagement,
+            CalloutPresentation presentation,
+            CalloutDocuments documents,
+            ExecutionContext context,
+            NotificationPublisher notifications) {
         super(context, notifications);
         this.repository = repository;
         this.enrollments = enrollments;
@@ -36,21 +73,10 @@ public class ServicesUseCases extends UseCaseSupport {
         this.workflow = workflow;
         this.ledger = ledger;
         this.images = images;
-        this.registration =
-                new EnrollmentUseCases(repository, enrollments, workflow, context, notifications);
-        this.responsibleManagement =
-                new ResponsibleManagement(
-                        repository, enrollments, workflow, ledger, context, notifications);
-        this.presentation = new CalloutPresentation(repository, enrollments, workflow, context);
-        this.documents =
-                new CalloutDocuments(
-                        repository,
-                        maintenance,
-                        presentation,
-                        workflow,
-                        enrollments,
-                        context,
-                        notifications);
+        this.registration = registration;
+        this.responsibleManagement = responsibleManagement;
+        this.presentation = presentation;
+        this.documents = documents;
     }
 
     public record Callout(
@@ -131,32 +157,9 @@ public class ServicesUseCases extends UseCaseSupport {
         }
     }
 
-    public record Responsible(UUID userId) {}
-
-    public record ResponsibleChange(UUID expectedResponsibleId, UUID userId, String reason) {
-        public ResponsibleChange {
-            valid(expectedResponsibleId != null, "Indica el responsable actual.");
-            required(reason, 2000, "Motivo");
-        }
-    }
-
     public record Status(String status) {
         public Status {
             required(status, 30, "Estado");
-        }
-    }
-
-    public record EnrollmentRequest(
-            boolean requirementsAccepted, String position, UUID replacementFor) {
-        public EnrollmentRequest {
-            required(position, 30, "Puesto");
-        }
-    }
-
-    public record Assignment(UUID userId, String position, boolean requirementsVerified) {
-        public Assignment {
-            valid(userId != null, "Selecciona una persona.");
-            required(position, 30, "Puesto");
         }
     }
 
@@ -334,11 +337,11 @@ public class ServicesUseCases extends UseCaseSupport {
         }
     }
 
-    public void enroll(UUID id, EnrollmentRequest r) {
+    public void enroll(UUID id, EnrollmentUseCases.EnrollmentRequest r) {
         registration.enroll(id, r);
     }
 
-    public void assign(UUID id, Assignment r) {
+    public void assign(UUID id, EnrollmentUseCases.Assignment r) {
         registration.assign(id, r);
     }
 
@@ -447,11 +450,12 @@ public class ServicesUseCases extends UseCaseSupport {
         return responsibleManagement.candidates(id);
     }
 
-    public void responsible(UUID id, Responsible r) {
+    public void responsible(UUID id, ResponsibleManagement.Responsible r) {
         responsibleManagement.assign(id, r);
     }
 
-    public void changeResponsible(UUID id, ResponsibleChange r) {
+    public void changeResponsible(
+            UUID id, ResponsibleManagement.ResponsibleChange r) {
         responsibleManagement.change(id, r);
     }
 

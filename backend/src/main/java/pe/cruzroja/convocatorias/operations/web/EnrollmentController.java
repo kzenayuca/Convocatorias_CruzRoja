@@ -5,8 +5,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
 import pe.cruzroja.convocatorias.operations.application.EnrollmentUseCases;
-import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Assignment;
-import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.EnrollmentRequest;
+import pe.cruzroja.convocatorias.operations.application.EnrollmentUseCases.Assignment;
+import pe.cruzroja.convocatorias.operations.application.EnrollmentUseCases.EnrollmentRequest;
 
 @RestController
 @RequestMapping("/api/v1/callouts/{id}")
