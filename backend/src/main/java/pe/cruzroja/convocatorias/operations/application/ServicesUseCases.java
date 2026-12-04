@@ -81,55 +81,15 @@ public class ServicesUseCases extends UseCaseSupport {
     public record Callout(
             String title,
             String description,
-            LocalDateTime start,
-            LocalDateTime end,
-            LocalDateTime deadline,
+            ServiceWindow window,
             String location,
             String requirements,
-            Integer totalVolunteers,
-            int radioSlots,
-            int pilotSlots,
+            TeamCapacity capacity,
             String kind,
             String area,
             String code,
             String serviceType,
-            int graduateSlots,
             String category) {
-        public Callout(
-                String title,
-                String description,
-                LocalDateTime start,
-                LocalDateTime end,
-                LocalDateTime deadline,
-                String location,
-                String requirements,
-                Integer totalVolunteers,
-                int radioSlots,
-                int pilotSlots,
-                String kind,
-                String area,
-                String code,
-                String serviceType,
-                int graduateSlots) {
-            this(
-                    title,
-                    description,
-                    start,
-                    end,
-                    deadline,
-                    location,
-                    requirements,
-                    totalVolunteers,
-                    radioSlots,
-                    pilotSlots,
-                    kind,
-                    area,
-                    code,
-                    serviceType,
-                    graduateSlots,
-                    "I");
-        }
-
         public Callout {
             category = category == null ? "I" : category;
             ServiceCategory.parse(category);
@@ -141,17 +101,11 @@ public class ServicesUseCases extends UseCaseSupport {
             required(area, 120, "Área");
             required(serviceType, 100, "Tipo de servicio");
             valid(code == null || code.length() <= 40, "Código demasiado largo.");
-            valid(
-                    totalVolunteers != null && totalVolunteers >= 1 && totalVolunteers <= 10000,
-                    "Total no válido.");
-            new TeamCapacity(totalVolunteers, graduateSlots, radioSlots, pilotSlots);
-            valid(
-                    radioSlots <= 1 && pilotSlots <= 1,
-                    "Solo se admite un piloto y un radioperador.");
-            new ServiceWindow(start, end, deadline);
+            valid(window != null, "Horario no válido.");
+            valid(capacity != null, "Capacidad no válida.");
             valid(Set.of("SERVICIO", "INGRESO").contains(kind), "Tipo no válido.");
             valid(
-                    kind.equals("SERVICIO") || radioSlots == 0 && pilotSlots == 0,
+                    kind.equals("SERVICIO") || capacity.radio() == 0 && capacity.pilots() == 0,
                     "El ingreso no requiere radioperador ni piloto.");
         }
     }
@@ -230,7 +184,7 @@ public class ServicesUseCases extends UseCaseSupport {
 
     public Map<String, UUID> create(Callout r) {
         require(chief(), "No puedes crear convocatorias.");
-        new ServiceWindow(r.start(), r.end(), r.deadline()).validatePlanning(now());
+        r.window().validatePlanning(now());
         UUID id = UUID.randomUUID();
         var generated = reserveCode(r.category());
         repository.create(id, r, actor().id(), generated.value());
@@ -242,7 +196,7 @@ public class ServicesUseCases extends UseCaseSupport {
     public void edit(UUID id, Callout r) {
         var c = workflow.locked(id);
         workflow.editPermission(c);
-        new ServiceWindow(r.start(), r.end(), r.deadline()).validatePlanning(now());
+        r.window().validatePlanning(now());
         valid(
                 Set.of("BORRADOR", "ABIERTA", "CERRADA").contains(c.get("status"))
                         && c.get("opened_at") == null,
@@ -258,10 +212,11 @@ public class ServicesUseCases extends UseCaseSupport {
             valid(
                     r.kind().equals(c.get("kind")),
                     "Con participantes no se cambia el tipo de convocatoria.");
-        if (!r.start().equals(time(c, "start_at")) || !r.end().equals(time(c, "end_at"))) {
+        if (!r.window().start().equals(time(c, "start_at"))
+                || !r.window().end().equals(time(c, "end_at"))) {
             var proposed = new HashMap<>(c);
-            proposed.put("start_at", r.start());
-            proposed.put("end_at", r.end());
+            proposed.put("start_at", r.window().start());
+            proposed.put("end_at", r.window().end());
             for (var e :
                     team.stream()
                             .filter(e -> "CONFIRMADA".equals(e.get("status")))
@@ -274,10 +229,10 @@ public class ServicesUseCases extends UseCaseSupport {
             }
         }
         var proposed = new HashMap<>(c);
-        proposed.put("total_volunteers", r.totalVolunteers());
-        proposed.put("graduate_slots", r.graduateSlots());
-        proposed.put("radio_slots", r.radioSlots());
-        proposed.put("pilot_slots", r.pilotSlots());
+        proposed.put("total_volunteers", r.capacity().total());
+        proposed.put("graduate_slots", r.capacity().graduates());
+        proposed.put("radio_slots", r.capacity().radio());
+        proposed.put("pilot_slots", r.capacity().pilots());
         valid(
                 workflow.fits(proposed),
                 "Los nuevos cupos no admiten al equipo inscrito o dejan sin espacio las funciones y los graduados requeridos.");
@@ -301,7 +256,7 @@ public class ServicesUseCases extends UseCaseSupport {
                 "Datos actualizados: revisa horario, lugar y requisitos. "
                         + r.location()
                         + " · "
-                        + r.start());
+                        + r.window().start());
     }
 
     public void status(UUID id, Status r) {

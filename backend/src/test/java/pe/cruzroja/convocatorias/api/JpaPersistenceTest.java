@@ -14,6 +14,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentStatus;
+import pe.cruzroja.convocatorias.operations.domain.ServiceWindow;
+import pe.cruzroja.convocatorias.operations.domain.TeamCapacity;
 import pe.cruzroja.convocatorias.operations.infrastructure.JpaCalloutRepository;
 import pe.cruzroja.convocatorias.operations.infrastructure.JpaEnrollmentRepository;
 import pe.cruzroja.convocatorias.operations.infrastructure.persistence.CalloutEntity;
@@ -94,19 +96,14 @@ class JpaPersistenceTest {
                 new ServicesUseCases.Callout(
                         "Contrato ORM",
                         "Fixture aislado",
-                        START,
-                        START.plusHours(3),
-                        START.minusDays(1),
+                        new ServiceWindow(START, START.plusHours(3), START.minusDays(1)),
                         "Arequipa",
                         "Uniforme",
-                        2,
-                        0,
-                        0,
+                        new TeamCapacity(2, 0, 0, 0),
                         "SERVICIO",
                         "Voluntariado",
                         null,
                         "Apoyo",
-                        0,
                         "I");
         callouts.create(id, request, CHIEF, "ORM-" + id);
         return id;

@@ -157,7 +157,7 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
     }
 
     public void create(UUID id, ServicesUseCases.Callout r, UUID creator, String code) {
-        int total = r.totalVolunteers();
+        int total = r.capacity().total();
         db.update(
                 """
             INSERT INTO callouts(id,title,description,start_at,end_at,deadline,location,requirements,minimum_level,
@@ -167,9 +167,9 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
                 id,
                 r.title(),
                 r.description(),
-                r.start(),
-                r.end(),
-                r.deadline(),
+                r.window().start(),
+                r.window().end(),
+                r.window().deadline(),
                 r.location(),
                 r.requirements(),
                 "BASICO",
@@ -181,22 +181,22 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
                 creator,
                 code,
                 r.serviceType(),
-                total - r.radioSlots() - r.pilotSlots(),
-                r.radioSlots(),
-                r.pilotSlots(),
-                r.graduateSlots(),
+                total - r.capacity().radio() - r.capacity().pilots(),
+                r.capacity().radio(),
+                r.capacity().pilots(),
+                r.capacity().graduates(),
                 total);
     }
 
     public void edit(UUID id, ServicesUseCases.Callout r, String code) {
-        int total = r.totalVolunteers();
+        int total = r.capacity().total();
         db.update(
                 "UPDATE callouts SET title=?,description=?,start_at=?,end_at=?,deadline=?,location=?,requirements=?,capacity=?,minimum_participants=?,kind=?,area=?,service_code=?,service_type=?,socorrista_slots=?,radio_slots=?,pilot_slots=?,graduate_slots=?,trainee_slots=0,total_volunteers=? WHERE id=?",
                 r.title(),
                 r.description(),
-                r.start(),
-                r.end(),
-                r.deadline(),
+                r.window().start(),
+                r.window().end(),
+                r.window().deadline(),
                 r.location(),
                 r.requirements(),
                 total,
@@ -205,10 +205,10 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
                 r.area(),
                 code,
                 r.serviceType(),
-                total - r.radioSlots() - r.pilotSlots(),
-                r.radioSlots(),
-                r.pilotSlots(),
-                r.graduateSlots(),
+                total - r.capacity().radio() - r.capacity().pilots(),
+                r.capacity().radio(),
+                r.capacity().pilots(),
+                r.capacity().graduates(),
                 total,
                 id);
     }
