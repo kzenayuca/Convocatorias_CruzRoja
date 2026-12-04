@@ -80,7 +80,8 @@ public class CalloutEntity {
         totalVolunteers = request.capacity().total();
         capacity = totalVolunteers;
         minimumParticipants = totalVolunteers;
-        socorristaSlots = totalVolunteers - request.capacity().radio() - request.capacity().pilots();
+        socorristaSlots =
+                totalVolunteers - request.capacity().radio() - request.capacity().pilots();
         graduateSlots = request.capacity().graduates();
         radioSlots = request.capacity().radio();
         pilotSlots = request.capacity().pilots();

@@ -11,7 +11,6 @@ import pe.cruzroja.convocatorias.operations.application.ResponsibleManagement.Re
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Callout;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Operation;
-import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Reason;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Review;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Status;
 import pe.cruzroja.convocatorias.operations.domain.ServiceWindow;
@@ -41,8 +40,7 @@ public class ServicesController {
         public Callout toCommand() {
             if (totalVolunteers == null || totalVolunteers < 1 || totalVolunteers > 10000)
                 throw new IllegalArgumentException("Total no válido.");
-            var capacity =
-                    new TeamCapacity(totalVolunteers, graduateSlots, radioSlots, pilotSlots);
+            var capacity = new TeamCapacity(totalVolunteers, graduateSlots, radioSlots, pilotSlots);
             var window = new ServiceWindow(start, end, deadline);
             return new Callout(
                     title,
