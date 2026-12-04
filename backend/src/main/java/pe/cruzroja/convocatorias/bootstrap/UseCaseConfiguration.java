@@ -60,10 +60,7 @@ public class UseCaseConfiguration {
 
     @Bean
     CalloutPresentation calloutPresentation(
-            CalloutRepository r,
-            EnrollmentRepository e,
-            CalloutWorkflow w,
-            ExecutionContext c) {
+            CalloutRepository r, EnrollmentRepository e, CalloutWorkflow w, ExecutionContext c) {
         return new CalloutPresentation(r, e, w, c);
     }
 

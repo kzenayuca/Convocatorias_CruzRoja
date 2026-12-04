@@ -1,8 +1,8 @@
 package pe.cruzroja.convocatorias.operations.application;
 
 import static pe.cruzroja.convocatorias.shared.application.Projection.*;
-import static pe.cruzroja.convocatorias.shared.domain.Rules.valid;
 import static pe.cruzroja.convocatorias.shared.domain.Rules.required;
+import static pe.cruzroja.convocatorias.shared.domain.Rules.valid;
 
 import java.util.List;
 import java.util.Map;
@@ -58,10 +58,7 @@ public class EnrollmentUseCases extends UseCaseSupport {
                 request.requirementsVerified(),
                 "Jefatura debe verificar los requisitos antes de asignar.");
         enrollFor(
-                id,
-                request.userId(),
-                new EnrollmentRequest(true, request.position(), null),
-                true);
+                id, request.userId(), new EnrollmentRequest(true, request.position(), null), true);
     }
 
     public List<Map<String, Object>> candidates(UUID id, String position) {
@@ -83,8 +80,7 @@ public class EnrollmentUseCases extends UseCaseSupport {
                 .toList();
     }
 
-    private void enrollFor(
-            UUID id, UUID user, EnrollmentRequest request, boolean assigned) {
+    private void enrollFor(UUID id, UUID user, EnrollmentRequest request, boolean assigned) {
         valid(
                 request.replacementFor() == null,
                 "Los reemplazos se solicitan en Justificaciones y solo Jefatura puede asignarlos.");

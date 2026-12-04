@@ -3,8 +3,8 @@ package pe.cruzroja.convocatorias.operations.application;
 import static pe.cruzroja.convocatorias.shared.application.Projection.id;
 import static pe.cruzroja.convocatorias.shared.application.Projection.text;
 import static pe.cruzroja.convocatorias.shared.application.Projection.time;
-import static pe.cruzroja.convocatorias.shared.domain.Rules.valid;
 import static pe.cruzroja.convocatorias.shared.domain.Rules.required;
+import static pe.cruzroja.convocatorias.shared.domain.Rules.valid;
 
 import java.util.List;
 import java.util.Map;

@@ -36,8 +36,7 @@ public class ServicesUseCases extends UseCaseSupport {
                 workflow,
                 ledger,
                 images,
-                new EnrollmentUseCases(
-                        repository, enrollments, workflow, context, notifications),
+                new EnrollmentUseCases(repository, enrollments, workflow, context, notifications),
                 new ResponsibleManagement(
                         repository, enrollments, workflow, ledger, context, notifications),
                 new CalloutPresentation(repository, enrollments, workflow, context),
@@ -454,8 +453,7 @@ public class ServicesUseCases extends UseCaseSupport {
         responsibleManagement.assign(id, r);
     }
 
-    public void changeResponsible(
-            UUID id, ResponsibleManagement.ResponsibleChange r) {
+    public void changeResponsible(UUID id, ResponsibleManagement.ResponsibleChange r) {
         responsibleManagement.change(id, r);
     }
 
