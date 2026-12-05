@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import { api, changed, Row, useData } from './api';
 import { ErrorNotice, saveSucceeded } from './components';
 
-export function JustificationForm({ path, replacement = false }: { path: string; replacement?: boolean }) {
+export function JustificationForm({ path, replacement = false }: Readonly<{ path: string; replacement?: boolean }>) {
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [saved, setSaved] = useState(false);
   const [chiefSearch, setChiefSearch] = useState(false);
-  if (saved) return <p role="status">Solicitud enviada a Jefatura. <Link className="link" to="/justifications">Consultar estado →</Link></p>;
+  const submitLabel = replacement ? 'Solicitar reemplazo a Jefatura' : 'Presentar justificaci?n';
+  if (saved) return <output className="status-message">Solicitud enviada a Jefatura. <Link className="link" to="/justifications">Consultar estado →</Link></output>;
   return <form className="card flow-form" onSubmit={async e => {
     e.preventDefault(); const form = e.currentTarget; const data = new FormData(form); const file = data.get('file') as File;
     setBusy(true); setError('');
@@ -25,12 +26,13 @@ export function JustificationForm({ path, replacement = false }: { path: string;
   </form>;
 }
 
-export function ReplacementResolution({ request }: { request: Row }) {
+export function ReplacementResolution({ request }: Readonly<{ request: Row }>) {
   const candidates = useData<Row[]>(`/justifications/${request.id}/replacement-candidates`, []);
   const [decision, setDecision] = useState('APROBAR'); const [query, setQuery] = useState(''); const [selected, setSelected] = useState('');
   const [verified, setVerified] = useState(false); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
-  const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
+  const normalize = (text: string) => text.normalize('NFD').replaceAll(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
   const matches = candidates.data.filter(u => normalize(`${u.name} ${u.surnames}`).includes(normalize(query)));
+  const submitLabel = decision === 'APROBAR' ? 'Asignar reemplazo y aprobar' : 'Rechazar solicitud';
   return <form className="card flow-form" onSubmit={async e => {
     e.preventDefault(); const form = e.currentTarget; const values = new FormData(form); setBusy(true); setError('');
     try {
