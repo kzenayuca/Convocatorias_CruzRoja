@@ -124,13 +124,11 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     }
 
     public List<Map<String, Object>> mine() {
-        maintenance.refresh();
         return records(actor().id(), null);
     }
 
     public List<Map<String, Object>> team(UUID calloutId) {
         services.operationPermission(callouts.snapshot(calloutId, false));
-        maintenance.refresh();
         return records(null, calloutId);
     }
 
@@ -448,7 +446,6 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     }
 
     public Map<String, Object> hours(String month) {
-        maintenance.refresh();
         return summary(
                 actor().id(), month == null ? YearMonth.from(now()) : YearMonth.parse(month));
     }
@@ -516,7 +513,6 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
 
     public List<Map<String, Object>> report(String month) {
         require(chief(), "Solo jefatura consulta el reporte general.");
-        maintenance.refresh();
         var parsed = YearMonth.parse(month);
         return (ledger.closed(parsed) ? monthlyReports.reportUsers(parsed) : userDirectory.users())
                 .stream()
@@ -531,7 +527,6 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
 
     public Object progress() {
         if (chief()) return Map.of("applicable", false, "condition", JEFATURA, MONTHS, List.of());
-        maintenance.refresh();
         double earned = 0;
         double deductions = 0;
         int pending = 0;
@@ -600,7 +595,6 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
 
     public Map<String, Object> personalYear(int year) {
         require(!chief(), "Jefatura consulta los reportes generales.");
-        maintenance.refresh();
         return yearly(actor().id(), year);
     }
 
@@ -640,7 +634,6 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
 
     public List<Map<String, Object>> annualReport(int year) {
         require(chief(), "Solo Jefatura consulta el reporte anual de todos los voluntarios.");
-        maintenance.refresh();
         valid(year >= 1900 && year <= 9999, "Año no válido.");
         return userDirectory.users().stream()
                 .filter(user -> !JEFATURA.equals(user.get("role")))
@@ -721,7 +714,6 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
 
     public Map<String, Object> reportStatus(String month) {
         require(chief(), "Solo jefatura gestiona cierres mensuales.");
-        maintenance.refresh();
         var parsed = YearMonth.parse(month);
         var rows = monthlyReports.reportStatus(parsed);
         var row = new LinkedHashMap<String, Object>();
@@ -739,7 +731,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         require(chief(), "Solo jefatura aprueba el reporte mensual.");
         var parsed = YearMonth.parse(month);
         valid(parsed.isBefore(YearMonth.from(now())), "El mes todavía no terminó.");
-        maintenance.refresh();
+        maintenance.runMaintenance();
         monthlyReports.lockMonthlyCallouts(parsed);
         valid(
                 !monthlyReports.unfinished(parsed, now()),

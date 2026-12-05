@@ -13,6 +13,8 @@ import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Callout
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Operation;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Review;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Status;
+import pe.cruzroja.convocatorias.operations.domain.CalloutAction;
+import pe.cruzroja.convocatorias.operations.domain.CalloutStatus;
 import pe.cruzroja.convocatorias.operations.domain.ServiceWindow;
 import pe.cruzroja.convocatorias.operations.domain.TeamCapacity;
 import pe.cruzroja.convocatorias.shared.web.PdfDocument;
@@ -57,6 +59,10 @@ public class ServicesController {
         }
     }
 
+    public record StatusRequest(String status) {}
+
+    public record OperationRequest(String action, String observations) {}
+
     private final ServicesUseCases useCases;
 
     public ServicesController(ServicesUseCases useCases) {
@@ -85,8 +91,8 @@ public class ServicesController {
     }
 
     @PostMapping("/callouts/{id}/status")
-    public void status(@PathVariable UUID id, @RequestBody Status r) {
-        useCases.status(id, r);
+    public void status(@PathVariable UUID id, @RequestBody StatusRequest r) {
+        useCases.status(id, new Status(CalloutStatus.parse(r.status())));
     }
 
     @GetMapping("/enrollments")
@@ -105,8 +111,8 @@ public class ServicesController {
     }
 
     @PostMapping("/callouts/{id}/operation")
-    public void operation(@PathVariable UUID id, @RequestBody Operation r) {
-        useCases.operation(id, r);
+    public void operation(@PathVariable UUID id, @RequestBody OperationRequest r) {
+        useCases.operation(id, new Operation(CalloutAction.parse(r.action()), r.observations()));
     }
 
     @PostMapping("/callouts/{id}/photo")

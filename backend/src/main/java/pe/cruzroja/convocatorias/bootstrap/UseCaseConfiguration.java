@@ -67,13 +67,12 @@ public class UseCaseConfiguration {
     @Bean
     CalloutDocuments calloutDocuments(
             CalloutRepository r,
-            ServiceMaintenance m,
             CalloutPresentation p,
             CalloutWorkflow w,
             EnrollmentRepository e,
             ExecutionContext c,
             NotificationPublisher n) {
-        return new CalloutDocuments(r, m, p, w, e, c, n);
+        return new CalloutDocuments(r, p, w, e, c, n);
     }
 
     @Bean
@@ -104,14 +103,13 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new ServiceMaintenance(r, w, l, c, n), tx, "refresh");
+        return transactional(new ServiceMaintenance(r, w, l, c, n), tx, "runMaintenance");
     }
 
     @Bean
     ServicesUseCases services(
             CalloutRepository r,
             EnrollmentRepository e,
-            ServiceMaintenance m,
             CalloutWorkflow w,
             ImageInspector i,
             EnrollmentUseCases registration,
@@ -125,7 +123,6 @@ public class UseCaseConfiguration {
                 new ServicesUseCases(
                         r,
                         e,
-                        m,
                         w,
                         i,
                         new ServicesUseCases.Collaborators(
@@ -148,7 +145,6 @@ public class UseCaseConfiguration {
     ServicesUseCases services(
             CalloutRepository r,
             EnrollmentRepository e,
-            ServiceMaintenance m,
             CalloutWorkflow w,
             MonthlyLedger l,
             ImageInspector i,
@@ -159,13 +155,12 @@ public class UseCaseConfiguration {
         return services(
                 r,
                 e,
-                m,
                 w,
                 i,
                 new EnrollmentUseCases(r, e, w, c, n),
                 new ResponsibleManagement(r, e, w, l, c, n),
                 presentation,
-                new CalloutDocuments(r, m, presentation, w, e, c, n),
+                new CalloutDocuments(r, presentation, w, e, c, n),
                 c,
                 n,
                 tx);

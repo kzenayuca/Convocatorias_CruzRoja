@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import pe.cruzroja.convocatorias.membership.infrastructure.JdbcVolunteerRepository;
+import pe.cruzroja.convocatorias.operations.application.ServiceMaintenance;
 import pe.cruzroja.convocatorias.operations.infrastructure.JdbcCalloutRepository;
 
 /** Solo contra una base explícita de pruebas; no usa el volumen local habitual. */
@@ -24,6 +25,7 @@ import pe.cruzroja.convocatorias.operations.infrastructure.JdbcCalloutRepository
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
+            "operations.maintenance.scheduling-enabled=false",
             "spring.datasource.url=${TEST_DB_URL}",
             "spring.datasource.username=${TEST_DB_USER:convocatorias}",
             "spring.datasource.password=${TEST_DB_PASSWORD:convocatorias}"
@@ -32,6 +34,7 @@ class WorkflowTest {
     @LocalServerPort int port;
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
+    @Autowired ServiceMaintenance maintenance;
     final UUID volunteer = UUID.fromString("00000000-0000-0000-0000-000000000001");
     final UUID maria = UUID.fromString("00000000-0000-0000-0000-000000000004");
     final UUID lucia = UUID.fromString("00000000-0000-0000-0000-000000000006");
@@ -469,6 +472,10 @@ class WorkflowTest {
         db.update("UPDATE callouts SET total_volunteers=2 WHERE id=?", id);
         db.update("UPDATE callouts SET deadline=? WHERE id=?", Store.now().minusSeconds(1), id);
         c.ok("/callouts", "GET", null);
+        assertNotEquals(
+                "CANCELADA",
+                db.queryForObject("SELECT status FROM callouts WHERE id=?", String.class, id));
+        maintenance.runMaintenance();
         assertEquals(
                 "CANCELADA",
                 db.queryForObject("SELECT status FROM callouts WHERE id=?", String.class, id));
@@ -599,7 +606,7 @@ class WorkflowTest {
         var e = fixtureEnrollment(id, volunteer);
         var c = new Client().login("voluntario@demo.pe");
         var admin = new Client().login("jefatura@demo.pe");
-        c.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         UUID a =
                 db.queryForObject(
                         "SELECT id FROM attendance_records WHERE enrollment_id=?", UUID.class, e);
@@ -661,7 +668,7 @@ class WorkflowTest {
         UUID e = fixtureEnrollment(id, volunteer);
         var c = new Client().login("voluntario@demo.pe");
         var admin = new Client().login("jefatura@demo.pe");
-        c.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         UUID a =
                 db.queryForObject(
                         "SELECT id FROM attendance_records WHERE enrollment_id=?", UUID.class, e);
@@ -1073,7 +1080,7 @@ class WorkflowTest {
         var previous = service(end.minusHours(3), end);
         UUID recruiterId = UUID.fromString("00000000-0000-0000-0000-000000000002");
         UUID e = fixtureEnrollment(previous, recruiterId);
-        recruiter.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         db.update(
                 "UPDATE attendance_records SET check_in=?,check_out=? WHERE enrollment_id=?",
                 end.minusHours(3),
@@ -1106,7 +1113,7 @@ class WorkflowTest {
         var e = fixtureEnrollment(id, volunteer);
         var missing = fixtureEnrollment(id, lucia);
         var user = new Client().login("voluntario@demo.pe");
-        user.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         db.update(
                 "UPDATE attendance_records SET check_in=?,check_out=?,status='PENDIENTE_REVISION' WHERE enrollment_id=?",
                 start.plusMinutes(20),
@@ -1116,7 +1123,7 @@ class WorkflowTest {
                 "UPDATE attendance_records SET check_in=?,status='PENDIENTE_REVISION' WHERE enrollment_id=?",
                 start,
                 missing);
-        user.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         assertEquals(
                 "CONFIRMADA",
                 db.queryForObject(
@@ -1152,7 +1159,7 @@ class WorkflowTest {
                         "SELECT count(*) FROM notifications WHERE type='ASISTENCIA' AND recipient_id=?",
                         Long.class,
                         volunteer);
-        user.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         assertEquals(
                 notices,
                 db.queryForObject(
@@ -1175,7 +1182,7 @@ class WorkflowTest {
         var e = fixtureEnrollment(id, volunteer);
         var admin = new Client().login("jefatura@demo.pe");
         var user = new Client().login("voluntario@demo.pe");
-        user.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         UUID a =
                 db.queryForObject(
                         "SELECT id FROM attendance_records WHERE enrollment_id=?", UUID.class, e);
@@ -2316,7 +2323,7 @@ class WorkflowTest {
         var e = fixtureEnrollment(id, volunteer);
         var admin = new Client().login("jefatura@demo.pe");
         var user = new Client().login("voluntario@demo.pe");
-        user.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         UUID a =
                 db.queryForObject(
                         "SELECT id FROM attendance_records WHERE enrollment_id=?", UUID.class, e);
@@ -2435,7 +2442,7 @@ class WorkflowTest {
         var end = Store.now().minusHours(2);
         var past = service(end.minusHours(3), end);
         var e = fixtureEnrollment(past, chief);
-        admin.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         UUID a =
                 db.queryForObject(
                         "SELECT id FROM attendance_records WHERE enrollment_id=?", UUID.class, e);
@@ -2752,7 +2759,7 @@ class WorkflowTest {
             var start = end.minusHours(3);
             var service = service(start, end);
             var e = fixtureEnrollment(service, volunteer);
-            user.ok("/attendance", "GET", null);
+            maintenance.runMaintenance();
             UUID a =
                     db.queryForObject(
                             "SELECT id FROM attendance_records WHERE enrollment_id=?",
@@ -2858,7 +2865,7 @@ class WorkflowTest {
         var end = Store.now().minusHours(2);
         var past = service(end.minusHours(3), end);
         var old = fixtureEnrollment(past, volunteer);
-        user.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         UUID attendance =
                 db.queryForObject(
                         "SELECT id FROM attendance_records WHERE enrollment_id=?", UUID.class, old);
@@ -2933,6 +2940,32 @@ class WorkflowTest {
                         "SELECT count(*) FROM service_code_history WHERE callout_id=?",
                         Integer.class,
                         a));
+    }
+
+    @Test
+    void calloutStatusAndActionKeepTheStringHttpContract() throws Exception {
+        var admin = new Client().login("jefatura@demo.pe");
+        var start = freeSlot();
+        var id = service(start, start.plusHours(3));
+        db.update("UPDATE callouts SET status='BORRADOR' WHERE id=?", id);
+        var path = "/callouts/" + id;
+
+        var unknownStatus =
+                admin.request(path + "/status", "POST", Map.of("status", "DESCONOCIDO"));
+        assertEquals(400, unknownStatus.statusCode());
+        assertEquals("BORRADOR", admin.ok(path, "GET", null).get("status").asText());
+        admin.ok(path + "/status", "POST", Map.of("status", "ABIERTA"));
+        assertEquals("ABIERTA", admin.ok(path, "GET", null).get("status").asText());
+
+        var invalidAction =
+                admin.request(
+                        path + "/operation",
+                        "POST",
+                        Map.of("action", "REABRIR", "observations", "Acción inválida"));
+        assertEquals(400, invalidAction.statusCode());
+        assertTrue(admin.ok(path, "GET", null).get("opened_at").isNull());
+        admin.ok(path + "/status", "POST", Map.of("status", "CANCELADA"));
+        assertEquals("CANCELADA", admin.ok(path, "GET", null).get("status").asText());
     }
 
     @Test
@@ -3081,6 +3114,7 @@ class WorkflowTest {
         var absenceStart = LocalDateTime.of(year + 1, 7, 1, 8, 0);
         var absent = service(absenceStart, absenceStart.plusHours(20));
         fixtureEnrollment(absent, userId);
+        maintenance.runMaintenance();
         var user = new Client().login(email);
         var admin = new Client().login("jefatura@demo.pe");
         var settings = admin.ok("/administration", "GET", null);
@@ -3224,6 +3258,7 @@ class WorkflowTest {
                 end,
                 pastStart,
                 id);
+        maintenance.runMaintenance();
         var attendance = manager.ok("/callouts/" + id + "/attendance", "GET", null);
         UUID attendanceId = null;
         for (var a : attendance)
@@ -3421,7 +3456,7 @@ class WorkflowTest {
         var e = fixtureEnrollment(id, volunteer);
         var c = new Client().login("voluntario@demo.pe");
         var admin = new Client().login("jefatura@demo.pe");
-        c.ok("/attendance", "GET", null);
+        maintenance.runMaintenance();
         UUID a =
                 db.queryForObject(
                         "SELECT id FROM attendance_records WHERE enrollment_id=?", UUID.class, e);

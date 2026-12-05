@@ -43,11 +43,11 @@ public interface CalloutRepository {
 
     List<Map<String, Object>> codes();
 
-    void status(UUID id, String status);
+    void status(UUID id, CalloutStatus status);
 
     void cancel(UUID id, String reason);
 
-    void operation(UUID id, String action, String observations, LocalDateTime at);
+    void operation(UUID id, CalloutAction action, String observations, LocalDateTime at);
 
     List<Map<String, Object>> responsibleCandidates(UUID id);
 
