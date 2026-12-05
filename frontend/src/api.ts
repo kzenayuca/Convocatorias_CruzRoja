@@ -11,11 +11,14 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown)
     headers[csrf!.headerName] = csrf!.token;
   }
   if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
-  const response = await fetch(`/api/v1${path}`, { method, headers, body: body instanceof FormData ? body : body === undefined ? undefined : JSON.stringify(body) });
+  let requestBody: BodyInit | undefined;
+  if (body instanceof FormData) requestBody = body;
+  else if (body !== undefined) requestBody = JSON.stringify(body);
+  const response = await fetch(`/api/v1${path}`, { method, headers, body: requestBody });
   if (path === '/auth/login' || path === '/auth/logout') csrf = undefined;
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    if (response.status === 401 && path !== '/auth/login') { csrf = undefined; window.dispatchEvent(new Event('session-expired')); }
+    if (response.status === 401 && path !== '/auth/login') { csrf = undefined; globalThis.dispatchEvent(new Event('session-expired')); }
     throw new Error(data.mensaje || (response.status === 403 ? 'No tienes permiso o tu sesión cambió. Recarga la página.' : 'No se pudo completar la operación.'));
   }
   const text = await response.text();
@@ -38,14 +41,14 @@ export function useData<T>(path: string, initial: T) {
   }, [path, version]);
   useEffect(() => {
     const refresh = () => setVersion(v => v + 1);
-    window.addEventListener('data-changed', refresh);
-    const timer = window.setInterval(refresh, 60000);
-    return () => { window.removeEventListener('data-changed', refresh); window.clearInterval(timer); };
+    globalThis.addEventListener('data-changed', refresh);
+    const timer = globalThis.setInterval(refresh, 60000);
+    return () => { globalThis.removeEventListener('data-changed', refresh); globalThis.clearInterval(timer); };
   }, []);
   return { data: source === path ? data : initial, error, loading };
 }
 
-export function changed() { window.dispatchEvent(new Event('data-changed')); }
+export function changed() { globalThis.dispatchEvent(new Event('data-changed')); }
 export const date = (value: string) => value ? new Date(value).toLocaleString('es-PE', { timeZone: 'America/Lima' }) : '—';
 export const delay = (minutes: number) => { const seconds = Math.round(Number(minutes) * 60); return `${Math.floor(seconds / 60)} min ${seconds % 60} s`; };
 export const monthNow = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit' }).format(new Date());

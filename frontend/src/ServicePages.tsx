@@ -9,7 +9,7 @@ import {
 } from './callouts/calloutRules';
 import { CalloutHero, EnrollmentSection, ServiceInformation } from './callouts/CalloutDetailSections';
 
-export { positionNames };
+export { positionNames } from './callouts/calloutLabels';
 const DEFAULT_CATEGORY = 'I';
 const categoryOptions = Object.entries(categoryNames).map(([value, label]) => ({ value, label }));
 
@@ -368,7 +368,7 @@ const ASSIGNMENT_CONFIRMED = 'Inscripción directa confirmada. Se notificó a la
 
 /** Quita tildes y mayúsculas para encontrar "Lucía" escribiendo "lucia". */
 function normalizeForSearch(text: string) {
-  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  return text.normalize('NFD').replaceAll(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 }
 
 function matchesName(person: Row, query: string) {
@@ -538,7 +538,7 @@ function EnrollmentCard({ enrollment, reviewable }: Readonly<{ enrollment: Row; 
   );
 }
 
-function OperationPanel({ id, user, kind }: { id: string; user: Session; kind: string }) {
+function OperationPanel({ id, user, kind }: Readonly<{ id: string; user: Session; kind: string }>) {
   const attendance = useData<Row[]>(`/callouts/${id}/attendance`, []);
   useRequestFocus(attendance.data);
   if (kind !== 'SERVICIO') return null;
@@ -551,7 +551,7 @@ function OperationPanel({ id, user, kind }: { id: string; user: Session; kind: s
       { name: 'observations', label: 'Motivo / observaciones', type: 'textarea' },
     ]} label="Confirmar o corregir" submit={v => api(`/attendance/${a.id}/confirm`, 'POST', v)}/>}</details>)}</details></>;
 }
-function MaterialsPanel({ id }: { id: string }) {
+function MaterialsPanel({ id }: Readonly<{ id: string }>) {
   const materials = useData<Row[]>(`/callouts/${id}/materials`, []);
   return <details className="section-block"><summary>Solicitud de materiales al almacén</summary><p>Escribe el material requerido, sin seleccionar un catálogo. No administra stock ni bloquea el servicio. Registra la entrega y devolución.</p><ErrorNotice message={materials.error}/>
     <details><summary>Añadir material</summary><DataForm fields={[

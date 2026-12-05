@@ -7,6 +7,16 @@ import { HoursProgress } from './HoursProgress';
 import { JustificationForm, ReplacementResolution } from './JustificationForms';
 import { AnnualReport } from './AnnualPages';
 
+function replacementRequest(e: Row) {
+  if (e.cancellation_requested_at) {
+    return <output className="status-message">Solicitud pendiente de gestión: {e.cancellation_reason}</output>;
+  }
+  if (new Date(e.start_at).getTime() - Date.now() >= 48 * 3600000) {
+    return <details><summary>Solicitar cancelación con reemplazo</summary><JustificationForm replacement path={`/enrollments/${e.id}/cancel-request`}/></details>;
+  }
+  return <p>El plazo para solicitar un reemplazo terminó.</p>;
+}
+
 export function ServicesPage() {
   const enrollments = useData<Row[]>('/enrollments', []); const attendance = useData<Row[]>('/attendance', []);
   const [params] = useSearchParams(); useRequestFocus(attendance.data); useRequestFocus(enrollments.data);
@@ -21,7 +31,7 @@ export function ServicesPage() {
     {!enrollments.loading && !enrollments.data.length && <div className="empty">Todavía no tienes inscripciones. <Link className="link" to="/callouts">Buscar convocatoria →</Link></div>}
     {enrollments.data.map(e => <details className="card" data-focus={`enrollment:${e.id}`} key={e.id}><summary>{e.title} · {positionNames[e.position]} · {e.status === 'CONFIRMADA' ? 'ACEPTADA' : e.status}</summary><p>{e.service_code} · {date(e.start_at)} – {date(e.end_at)}</p><p>Participante: {e.full_name}</p><p>{e.comment}</p>
       {e.replacement_request_id && <p><Link className="link" to={`/justifications?request=${e.replacement_request_id}`}>Consultar solicitud de reemplazo →</Link></p>}
-      {e.status === 'CONFIRMADA' && e.kind === 'SERVICIO' && new Date(e.start_at).getTime() > Date.now() && <><p>Solicita el reemplazo con al menos 48 horas de anticipación. Solo Jefatura lo asigna y resuelve; mientras tanto sigues inscrito.</p>{e.cancellation_requested_at ? <p role="status">Solicitud pendiente de gestión: {e.cancellation_reason}</p> : new Date(e.start_at).getTime() - Date.now() >= 48 * 3600000 ? <details><summary>Solicitar cancelación con reemplazo</summary><JustificationForm replacement path={`/enrollments/${e.id}/cancel-request`}/></details> : <p>El plazo para solicitar un reemplazo terminó.</p>}</>}{e.status === 'CONFIRMADA' && e.kind === 'SERVICIO' && <>
+      {e.status === 'CONFIRMADA' && e.kind === 'SERVICIO' && new Date(e.start_at).getTime() > Date.now() && <><p>Solicita el reemplazo con al menos 48 horas de anticipación. Solo Jefatura lo asigna y resuelve; mientras tanto sigues inscrito.</p>{replacementRequest(e)}</>}{e.status === 'CONFIRMADA' && e.kind === 'SERVICIO' && <>
       <div className="toolbar"><Link className="link" to={`/callouts/${e.callout_id}`}>Ver servicio →</Link>{!e.month_closed && e.opened_at && !e.closed_at && Date.now() >= new Date(e.start_at).getTime() - 3600000 && Date.now() <= new Date(e.end_at).getTime() + 3600000 && <><Action path={`/enrollments/${e.id}/mark`} body={{ action: 'ENTRADA' }}>Marcar entrada</Action><Action path={`/enrollments/${e.id}/mark`} body={{ action: 'SALIDA' }}>Marcar salida</Action></>}</div>
       {e.month_closed ? <p>Este mes ya fue aprobado y no admite cambios.</p> : new Date(e.start_at).getTime() <= Date.now() && <details><summary>Solicitar revisión de asistencia</summary><DataForm fields={[{ name: 'reason', label: 'Solicitud de revisión / registro incompleto', type: 'textarea' }]} label="Solicitar revisión" submit={v => api(`/enrollments/${e.id}/correction`, 'POST', v)}/></details>}
     </>}</details>)}
@@ -41,7 +51,7 @@ export function ServicesPage() {
     </details>)}
   </>;
 }
-function FocusedAttendanceReview({ id }: { id: string }) {
+function FocusedAttendanceReview({ id }: Readonly<{ id: string }>) {
   const { data: r, error } = useData<Row>(`/attendance-reviews/${id}`, {}); useRequestFocus(r);
   return <section><ErrorNotice message={error}/>{r.id && <details className="card" data-focus={`review:${r.id}`}><summary>Revisión de asistencia · {r.title} · {r.status}</summary><p>{r.reason}</p><p>Resolución: {r.resolution_comment || 'Pendiente de validación'}</p>{r.resolved_at && <p>{r.resolved_name} · {date(r.resolved_at)}</p>}</details>}</section>;
 }
@@ -50,12 +60,12 @@ export function JustificationsPage({ user }: { user: Session }) {
   const [params] = useSearchParams(); const selected = params.get('request');
   return selected ? <JustificationDetail key={selected} id={selected} user={user}/> : <JustificationsList user={user}/>;
 }
-function JustificationDetail({ id, user }: { id: string; user: Session }) {
+function JustificationDetail({ id, user }: Readonly<{ id: string; user: Session }>) {
   const { data, error, loading } = useData<Row>(`/justifications/${id}`, {});
   useRequestFocus(data);
   return <><Link className="link" to="/justifications">← Volver a mis justificaciones{user.role === 'JEFATURA' && ' y gestión general'}</Link><h1>Solicitud de justificación</h1><ErrorNotice message={error}/>{loading && !data.id ? <p>Cargando solicitud…</p> : data.id && <JustificationCard j={data} user={user}/>}</>;
 }
-function JustificationsList({ user }: { user: Session }) {
+function JustificationsList({ user }: Readonly<{ user: Session }>) {
   const { data, error } = useData<Row[]>('/justifications', []);
   const chief = user.role === 'JEFATURA';
   const [status, setStatus] = useState(chief ? 'PENDIENTE' : 'TODAS'); const [query, setQuery] = useState(''); const [month, setMonth] = useState('');
@@ -66,7 +76,7 @@ function JustificationsList({ user }: { user: Session }) {
     <div className="toolbar"><label className="field">Estado<select aria-label="Estado de justificación" value={status} onChange={e => setStatus(e.target.value)}>{['TODAS', 'PENDIENTE', 'APROBADA', 'RECHAZADA'].map(s => <option key={s}>{s}</option>)}</select></label>{chief && <><label className="field">Persona o servicio<input aria-label="Buscar justificaciones" value={query} onChange={e => setQuery(e.target.value)}/></label><label className="field">Mes del servicio<input type="month" value={month} onChange={e => setMonth(e.target.value)}/></label></>}<button className="button secondary" onClick={() => { setStatus('TODAS'); setQuery(''); setMonth(''); }}>Limpiar filtros</button></div>
     <p>{filtered.length} justificaciones</p>{!filtered.length && <div className="empty">No hay justificaciones con esos filtros.</div>}{filtered.map(j => <JustificationCard key={j.id} j={j} user={user}/>)}</>;
 }
-function JustificationCard({ j, user }: { j: Row; user: Session }) {
+function JustificationCard({ j, user }: Readonly<{ j: Row; user: Session }>) {
   return <details className="card" data-focus={`request:${j.id}`}><summary>{user.role === 'JEFATURA' || j.operational_only ? `${j.name} ${j.surnames} · ` : ''}{j.kind} · {j.title} · {j.status}</summary>
     {j.operational_only ? <p>Resumen operativo para el responsable. Solo Jefatura puede consultar el sustento y asignar o resolver el reemplazo.</p> : <><p className="multiline">{j.reason}</p>{j.has_evidence && <a className="link" href={`/api/v1/justifications/${j.id}/evidence`} target="_blank" rel="noreferrer">Ver evidencia privada →</a>}</>}
     <p>Servicio: {date(j.start_at)} – {date(j.end_at)} · Presentada: {date(j.submitted_at)}</p>
@@ -77,11 +87,11 @@ function JustificationCard({ j, user }: { j: Row; user: Session }) {
   </details>;
 }
 
-export function NotificationsPage({ user }: { user: Session }) {
+export function NotificationsPage({ user }: Readonly<{ user: Session }>) {
   const { data, error } = useData<Row[]>('/notifications', []); const [filter, setFilter] = useState('Todas');
   const filters = ['Todas', 'No leídas', 'CUENTA', 'PERFIL', 'GRADUACION', 'REVISION', 'ASISTENCIA', 'INSCRIPCION', 'JUSTIFICACION', 'REEMPLAZO', 'REPORTE', 'CICLO_ANUAL', 'COMUNICADO'];
   return <><p className="eyebrow">Mantente al día</p><h1>Notificaciones</h1><p className="lead">Avisos importantes de tus convocatorias y servicios.</p><ErrorNotice message={error}/><div className="filters">{filters.map(f => <button className={`filter ${filter === f ? 'active' : ''}`} key={f} onClick={() => setFilter(f)}>{f}</button>)}</div>
-    <div className="list">{data.filter(n => filter === 'Todas' || (filter === 'No leídas' ? !n.is_read : n.type === filter)).map(n => <article className={`notification ${n.is_read ? '' : 'unread'}`} key={n.id}><span className="notice-icon">🔔</span><div><h3>{n.type}</h3><p>{n.message}</p><Link className="link" to={n.link || '/notifications'} onClick={() => { void api(`/notifications/${n.id}/read`, 'POST').then(() => window.dispatchEvent(new Event('data-changed'))); }}>Ver detalle →</Link></div>{!n.is_read && <Action path={`/notifications/${n.id}/read`}>Marcar leída</Action>}</article>)}</div>
+    <div className="list">{data.filter(n => filter === 'Todas' || (filter === 'No leídas' ? !n.is_read : n.type === filter)).map(n => <article className={`notification ${n.is_read ? '' : 'unread'}`} key={n.id}><span className="notice-icon">🔔</span><div><h3>{n.type}</h3><p>{n.message}</p><Link className="link" to={n.link || '/notifications'} onClick={() => { void api(`/notifications/${n.id}/read`, 'POST').then(() => globalThis.dispatchEvent(new Event('data-changed'))); }}>Ver detalle →</Link></div>{!n.is_read && <Action path={`/notifications/${n.id}/read`}>Marcar leída</Action>}</article>)}</div>
     {!data.length && <div className="empty">No tienes notificaciones.</div>}{user.role === 'JEFATURA' && <details className="section-block"><summary>Publicar comunicado oficial</summary><DataForm fields={[{ name: 'title', label: 'Título', max: 150 }, { name: 'body', label: 'Mensaje', type: 'textarea', max: 5000 }, { name: 'audience', label: 'Audiencia', options: ['TODOS', 'VOLUNTARIO', 'JEFATURA'] }]} label="Publicar comunicado" submit={v => api('/announcements', 'POST', v)}/></details>}
   </>;
 }
@@ -95,7 +105,7 @@ export function ReportsPage() {
   useEffect(() => { const value = params.get('month'); if (value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value)) { setMonth(value); setMode('MENSUAL'); setConfirm(false); } }, [params]);
   return <><p className="eyebrow">Jefatura</p><h1>Reporte de horas</h1><p className="lead">Revisa el mes y publícalo entre los días 1 y 3 del siguiente. Se conserva el cierre original; las justificaciones posteriores se reflejan como ajustes auditados.</p>
     <div className="filters"><button className={`filter ${mode === 'MENSUAL' ? 'active' : ''}`} onClick={() => setMode('MENSUAL')}>Reporte mensual</button><button className={`filter ${mode === 'ANUAL' ? 'active' : ''}`} onClick={() => setMode('ANUAL')}>Reporte anual</button></div>{mode === 'ANUAL' ? <AnnualReport general/> : <><label className="field">Mes<input type="month" value={month} onChange={e => { if (e.target.value) { setMonth(e.target.value); setConfirm(false); } }}/></label><ErrorNotice message={error || status.error}/>
-    <section className="soft-panel"><p><b>{status.data.status}</b> · Fecha prevista de publicación: {status.data.due}</p>{status.data.overdue && <p role="status">Publicación pendiente fuera del plazo previsto. Jefatura aún puede aprobarla; quedará registrada la fecha real.</p>}
+    <section className="soft-panel"><p><b>{status.data.status}</b> · Fecha prevista de publicación: {status.data.due}</p>{status.data.overdue && <output className="status-message">Publicación pendiente fuera del plazo previsto. Jefatura aún puede aprobarla; quedará registrada la fecha real.</output>}
       {status.data.status !== 'APROBADO' && month < monthNow() && <><p>Los registros incompletos se publican como pendientes. El cierre congela las asistencias; las decisiones posteriores sobre justificaciones quedan como ajustes separados.</p><label className="requirement"><input type="checkbox" checked={confirm} onChange={e => setConfirm(e.target.checked)}/>Revisé los resultados y entiendo que se conservará este cierre.</label>{confirm && <Action path={`/reports/approve?month=${month}`}>Aprobar y publicar mes</Action>}</>}
       {status.data.approved_at && <p>Aprobado: {date(status.data.approved_at)}</p>}
     </section><div className="document-preview"><div className="page-heading"><h2>Vista previa · {month}</h2><PdfDownload path={`/reports/pdf?month=${month}`} filename={`reporte-${month}.pdf`}/></div>

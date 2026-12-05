@@ -271,7 +271,8 @@ function TeamPhotos({ callouts }: Readonly<{ callouts: Row[] }>) {
 
 /* ---------- Administración institucional ---------- */
 
-const hoursText = (hours: unknown) => (hours ? `${hours} h` : 'Sin configurar');
+const hoursText = (hours: unknown) =>
+  (typeof hours === 'number' || typeof hours === 'string') && hours ? `${hours} h` : 'Sin configurar';
 
 const hourTargetFields: Field[] = [
   { name: 'trainingHours', label: 'Meta de formación (saldo neto acumulado entre años)', type: 'number', min: 0.01, max: 100000, step: '0.01' },

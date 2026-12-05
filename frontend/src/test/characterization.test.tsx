@@ -1,8 +1,8 @@
 import React from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { Action, DataForm } from '../components';
-import { useData } from '../api';
+import { Action, DataForm, PdfDownload, SaveFeedback, saveSucceeded } from '../components';
+import { api, useData } from '../api';
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn());
@@ -54,6 +54,35 @@ describe('useData: comportamiento previo a la refactorización', () => {
 });
 
 describe('formularios y acciones compartidos', () => {
+  it('publica y permite cerrar el aviso de un guardado exitoso', () => {
+    render(<SaveFeedback />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    act(() => saveSucceeded(document.body, 'Cambios guardados'));
+    expect(screen.getByRole('status')).toHaveTextContent('Cambios guardados');
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso de guardado' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('muestra el error del servidor si el PDF no se puede descargar', async () => {
+    vi.mocked(fetch).mockResolvedValue(Response.json({ mensaje: 'Reporte aún no publicado' }, { status: 403 }));
+    render(<PdfDownload path="/reports/pdf" filename="reporte.pdf" />);
+    fireEvent.click(screen.getByRole('button', { name: /descargar pdf/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Reporte aún no publicado');
+    expect(screen.getByRole('button', { name: /descargar pdf/i })).toBeEnabled();
+  });
+
+  it('notifica cuando el servidor devuelve una sesión expirada', async () => {
+    vi.mocked(fetch).mockResolvedValue(Response.json({ mensaje: 'Sesión expirada' }, { status: 401 }));
+    const expired = vi.fn();
+    globalThis.addEventListener('session-expired', expired);
+    try {
+      await expect(api('/profile')).rejects.toThrow('Sesión expirada');
+      expect(expired).toHaveBeenCalledOnce();
+    } finally {
+      globalThis.removeEventListener('session-expired', expired);
+    }
+  });
+
   it('convierte números, avisa y cierra details solo después del éxito', async () => {
     const submit = vi.fn().mockResolvedValue(undefined);
     const changed = vi.fn();

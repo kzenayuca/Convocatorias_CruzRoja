@@ -38,9 +38,22 @@ public class AccountsUseCases extends UseCaseSupport {
             required(surnames, 160, "Apellidos");
             required(email, 180, "Correo");
             required(occupation, 160, "Ocupación");
-            valid(email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+"), "Correo no válido.");
+            valid(hasEmailFormat(email), "Correo no válido.");
             valid(document != null && document.matches("\\d{8}"), "El DNI debe tener 8 dígitos.");
         }
+    }
+
+    private static boolean hasEmailFormat(String email) {
+        int at = email.indexOf('@');
+        int lastDomainSeparator = email.lastIndexOf('.', email.length() - 2);
+        return at > 0
+                && at == email.lastIndexOf('@')
+                && lastDomainSeparator > at + 1
+                && email.chars()
+                        .noneMatch(
+                                character ->
+                                        character == ' '
+                                                || (character >= '\t' && character <= '\r'));
     }
 
     public record Registration(Profile profile, String password, String phone) {

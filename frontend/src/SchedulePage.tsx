@@ -4,7 +4,7 @@ import { date, localInput, Row, Session, useData } from './api';
 import { ErrorNotice, PdfDownload } from './components';
 import { positionNames, Positions } from './ServicePages';
 
-export function SchedulePage({ user }: { user: Session }) {
+export function SchedulePage({ user }: Readonly<{ user: Session }>) {
   const [day, setDay] = useState(localInput(new Date().toISOString()).slice(0, 10));
   const calls = useData<Row[]>(`/schedule?date=${encodeURIComponent(day)}`, []); const chief = user.role === 'JEFATURA';
   return <><div className="page-heading"><div><p className="eyebrow">{chief ? 'Panorama de toda la filial' : 'Tu agenda de voluntariado'}</p><h1>{chief ? 'Programación general' : 'Mi programación'}</h1><p className="lead">{chief ? 'Servicios, equipos y cobertura para organizar cada jornada.' : 'Solo servicios en los que tu participación está aceptada.'}</p></div></div>
