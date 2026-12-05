@@ -70,8 +70,7 @@ class UseCasesTest {
                         mock(CalloutWorkflow.class),
                         mock(MonthlyLedger.class),
                         mock(ImageInspector.class),
-                        context,
-                        notices);
+                        new UseCaseEnvironment(context, notices));
         assertThrows(
                 AccessDenied.class,
                 () ->
@@ -92,8 +91,7 @@ class UseCasesTest {
                         mock(CalloutWorkflow.class),
                         mock(MonthlyLedger.class),
                         mock(ImageInspector.class),
-                        context,
-                        notices);
+                        new UseCaseEnvironment(context, notices));
         assertThrows(AccessDenied.class, () -> useCase.schedulePdf(LocalDate.of(2030, 1, 1)));
         verifyNoInteractions(repo);
     }
@@ -152,20 +150,20 @@ class UseCasesTest {
         var directory = mock(AttendanceDirectoryRepository.class);
         var useCase =
                 new AttendanceUseCases(
-                        records,
-                        reviews,
-                        justifications,
-                        reports,
-                        directory,
-                        mock(EnrollmentRepository.class),
-                        mock(CalloutRepository.class),
+                        new AttendanceUseCases.Repositories(
+                                records,
+                                reviews,
+                                justifications,
+                                reports,
+                                directory,
+                                mock(EnrollmentRepository.class),
+                                mock(CalloutRepository.class)),
                         mock(CalloutWorkflow.class),
                         mock(ServiceMaintenance.class),
                         mock(MonthlyLedger.class),
                         mock(GraduationSettings.class),
                         mock(ImageInspector.class),
-                        context,
-                        notices);
+                        new UseCaseEnvironment(context, notices));
         assertEquals(false, ((Map<?, ?>) useCase.progress()).get("applicable"));
         verifyNoInteractions(records, reviews, justifications, reports, directory);
     }
@@ -213,20 +211,20 @@ class UseCasesTest {
         when(justifications.justificationAttendance(justification)).thenReturn(attendance);
         var useCase =
                 new AttendanceUseCases(
-                        mock(AttendanceRecordRepository.class),
-                        mock(AttendanceReviewRepository.class),
-                        justifications,
-                        mock(MonthlyReportRepository.class),
-                        mock(AttendanceDirectoryRepository.class),
-                        mock(EnrollmentRepository.class),
-                        mock(CalloutRepository.class),
+                        new AttendanceUseCases.Repositories(
+                                mock(AttendanceRecordRepository.class),
+                                mock(AttendanceReviewRepository.class),
+                                justifications,
+                                mock(MonthlyReportRepository.class),
+                                mock(AttendanceDirectoryRepository.class),
+                                mock(EnrollmentRepository.class),
+                                mock(CalloutRepository.class)),
                         workflow,
                         mock(ServiceMaintenance.class),
                         ledger,
                         mock(GraduationSettings.class),
                         mock(ImageInspector.class),
-                        context,
-                        notices);
+                        new UseCaseEnvironment(context, notices));
         useCase.resolve(
                 justification, new AttendanceUseCases.Resolution(true, "Evidencia verificada"));
         verify(justifications)

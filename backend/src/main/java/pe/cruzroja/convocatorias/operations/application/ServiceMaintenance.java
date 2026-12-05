@@ -8,6 +8,10 @@ import pe.cruzroja.convocatorias.operations.domain.ServiceRules;
 import pe.cruzroja.convocatorias.shared.application.*;
 
 public class ServiceMaintenance extends UseCaseSupport {
+    private static final String END_AT = "end_at";
+    private static final String STATUS = "status";
+    private static final String VOLUNTEER_ID = "volunteer_id";
+
     private final MaintenanceRepository repository;
     private final CalloutWorkflow workflow;
     private final MonthlyLedger ledger;
@@ -34,14 +38,14 @@ public class ServiceMaintenance extends UseCaseSupport {
         expirePendingEnrollments(callout);
         if (!requiresAttendanceClosure(callout)) return;
         registerAbsences(callout);
-        if (!time(callout, "end_at").plusDays(7).isAfter(now())) {
+        if (!time(callout, END_AT).plusDays(7).isAfter(now())) {
             for (var attendance : repository.lockPendingAttendance(id(callout, "id")))
                 confirmAttendance(callout, attendance);
         }
     }
 
     private boolean cancelIncompleteCallout(Map<String, Object> callout) {
-        if (!Set.of("ABIERTA", "CERRADA").contains(callout.get("status"))
+        if (!Set.of("ABIERTA", "CERRADA").contains(callout.get(STATUS))
                 || callout.get("opened_at") != null) return false;
         workflow.synchronize(callout);
         if (time(callout, "deadline").isAfter(now()) || workflow.complete(callout)) return false;
@@ -58,7 +62,7 @@ public class ServiceMaintenance extends UseCaseSupport {
             if (!time(callout, "start_at").isAfter(now())) {
                 repository.expire(id(enrollment, "id"), now());
                 notifyUser(
-                        id(enrollment, "volunteer_id"),
+                        id(enrollment, VOLUNTEER_ID),
                         "INSCRIPCION",
                         callout.get("title") + ": solicitud rechazada al inicio.",
                         "/services?enrollment=" + enrollment.get("id"));
@@ -67,17 +71,16 @@ public class ServiceMaintenance extends UseCaseSupport {
     }
 
     private boolean requiresAttendanceClosure(Map<String, Object> callout) {
-        return !time(callout, "end_at").isAfter(now())
+        return !time(callout, END_AT).isAfter(now())
                 && text(callout, "kind").equals("SERVICIO")
-                && !text(callout, "status").equals("CANCELADA")
-                && (callout.get("opened_at") != null
-                        || text(callout, "status").equals("FINALIZADA"));
+                && !text(callout, STATUS).equals("CANCELADA")
+                && (callout.get("opened_at") != null || text(callout, STATUS).equals("FINALIZADA"));
     }
 
     private void registerAbsences(Map<String, Object> callout) {
         UUID calloutId = id(callout, "id");
         for (var enrollment : repository.accepted(calloutId)) {
-            UUID volunteer = id(enrollment, "volunteer_id");
+            UUID volunteer = id(enrollment, VOLUNTEER_ID);
             UUID responsible =
                     callout.get("responsible_id") == null
                             ? volunteer
@@ -94,13 +97,13 @@ public class ServiceMaintenance extends UseCaseSupport {
                 complete
                         ? ServiceRules.serviceCredit(
                                 time(callout, "start_at"),
-                                time(callout, "end_at"),
+                                time(callout, END_AT),
                                 time(attendance, "check_in"),
                                 time(attendance, "check_out"))
                         : 0;
         repository.autoConfirm(id(attendance, "id"), complete, hours);
         notifyUser(
-                id(attendance, "volunteer_id"),
+                id(attendance, VOLUNTEER_ID),
                 "ASISTENCIA",
                 "Asistencia cerrada a los 7 días: " + hours + " h. " + callout.get("title"),
                 "/services?attendance=" + attendance.get("id"));

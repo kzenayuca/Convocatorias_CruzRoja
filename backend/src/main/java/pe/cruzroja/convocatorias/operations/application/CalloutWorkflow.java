@@ -8,8 +8,20 @@ import pe.cruzroja.convocatorias.shared.application.*;
 
 /** Servicio de aplicación compartido por casos de uso, no un controlador ni repositorio SQL. */
 public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipation {
+    private static final String FORMACION = "FORMACION";
+    private static final String GRADUADO = "GRADUADO";
+    private static final String RADIOPERADOR = "RADIOPERADOR";
+    private static final String RESPONSABLE = "RESPONSABLE";
+    private static final String PILOTO = "PILOTO";
+    private static final String START_AT = "start_at";
+    private static final String STATUS = "status";
+    private static final String RESPONSIBLE_ID = "responsible_id";
+    private static final String POSITION = "position";
+    private static final String REQUIRED = "required";
+    private static final String FILLED = "filled";
+
     public static final List<String> AVAILABLE_POSITIONS =
-            List.of("RESPONSABLE", "SOCORRISTA", "GRADUADO", "FORMACION", "RADIOPERADOR", "PILOTO");
+            List.of(RESPONSABLE, "SOCORRISTA", GRADUADO, FORMACION, RADIOPERADOR, PILOTO);
     private final CalloutRepository repository;
     private final EnrollmentRepository enrollments;
 
@@ -30,17 +42,17 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
     public Callout model(Map<String, Object> c) {
         return new Callout(
                 id(c, "id"),
-                new ServiceWindow(time(c, "start_at"), time(c, "end_at"), time(c, "deadline")),
+                new ServiceWindow(time(c, START_AT), time(c, "end_at"), time(c, "deadline")),
                 text(c, "kind"),
-                text(c, "status"),
-                id(c, "responsible_id"),
+                text(c, STATUS),
+                id(c, RESPONSIBLE_ID),
                 time(c, "opened_at"),
                 time(c, "closed_at"),
                 new TeamCapacity(
                         total(c),
-                        capacity(c, "GRADUADO"),
-                        capacity(c, "RADIOPERADOR"),
-                        capacity(c, "PILOTO")),
+                        capacity(c, GRADUADO),
+                        capacity(c, RADIOPERADOR),
+                        capacity(c, PILOTO)),
                 repository.members(id(c, "id")));
     }
 
@@ -48,12 +60,12 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
         return chief()
                 || actor().graduated()
                         && actor().role().equals("VOLUNTARIO")
-                        && actor().id().equals(c.get("responsible_id"))
+                        && actor().id().equals(c.get(RESPONSIBLE_ID))
                         && repository.members(id(c, "id")).stream()
                                 .anyMatch(
                                         m ->
                                                 m.volunteer().equals(actor().id())
-                                                        && m.position().equals("RESPONSABLE"));
+                                                        && m.position().equals(RESPONSABLE));
     }
 
     public boolean canOperate(Map<String, Object> c) {
@@ -76,11 +88,11 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
 
     public int capacity(Map<String, Object> c, String p) {
         return switch (p) {
-            case "RESPONSABLE" -> "SERVICIO".equals(c.get("kind")) ? 1 : 0;
-            case "SOCORRISTA", "FORMACION" -> total(c);
-            case "GRADUADO" -> ((Number) c.get("graduate_slots")).intValue();
-            case "RADIOPERADOR" -> ((Number) c.get("radio_slots")).intValue();
-            case "PILOTO" -> ((Number) c.get("pilot_slots")).intValue();
+            case RESPONSABLE -> "SERVICIO".equals(c.get("kind")) ? 1 : 0;
+            case "SOCORRISTA", FORMACION -> total(c);
+            case GRADUADO -> ((Number) c.get("graduate_slots")).intValue();
+            case RADIOPERADOR -> ((Number) c.get("radio_slots")).intValue();
+            case PILOTO -> ((Number) c.get("pilot_slots")).intValue();
             default -> 0;
         };
     }
@@ -95,23 +107,17 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
                 + ((Number) c.get("pilot_slots")).intValue()
                 + (int)
                         repository.members(id(c, "id")).stream()
-                                .filter(m -> m.position().equals("RESPONSABLE"))
+                                .filter(m -> m.position().equals(RESPONSABLE))
                                 .count();
     }
 
     public List<Map<String, Object>> positions(Map<String, Object> c) {
         var n = model(c).counts(null);
         return List.of(
-                Map.of("position", "TOTAL", "required", total(c), "filled", n[0]),
-                Map.of("position", "GRADUADO", "required", capacity(c, "GRADUADO"), "filled", n[1]),
-                Map.of(
-                        "position",
-                        "RADIOPERADOR",
-                        "required",
-                        capacity(c, "RADIOPERADOR"),
-                        "filled",
-                        n[2]),
-                Map.of("position", "PILOTO", "required", capacity(c, "PILOTO"), "filled", n[3]));
+                Map.of(POSITION, "TOTAL", REQUIRED, total(c), FILLED, n[0]),
+                Map.of(POSITION, GRADUADO, REQUIRED, capacity(c, GRADUADO), FILLED, n[1]),
+                Map.of(POSITION, RADIOPERADOR, REQUIRED, capacity(c, RADIOPERADOR), FILLED, n[2]),
+                Map.of(POSITION, PILOTO, REQUIRED, capacity(c, PILOTO), FILLED, n[3]));
     }
 
     public boolean fits(Map<String, Object> c) {
@@ -128,30 +134,30 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
 
     public boolean qualified(Map<String, Object> c, UUID user, String p) {
         return AVAILABLE_POSITIONS.contains(p)
-                && (Set.of("GRADUADO", "FORMACION").contains(p) || capacity(c, p) > 0)
+                && (Set.of(GRADUADO, FORMACION).contains(p) || capacity(c, p) > 0)
                 && repository.participant(user).qualified(p)
-                && repository.annualEligible(user, time(c, "start_at").getYear());
+                && repository.annualEligible(user, time(c, START_AT).getYear());
     }
 
     public boolean overlap(Map<String, Object> c, UUID user) {
-        return repository.overlaps(id(c, "id"), user, time(c, "start_at"), time(c, "end_at"));
+        return repository.overlaps(id(c, "id"), user, time(c, START_AT), time(c, "end_at"));
     }
 
     public boolean compatible(Map<String, Object> c, UUID user) {
         return !overlap(c, user)
                 && AVAILABLE_POSITIONS.stream()
-                        .filter(p -> !p.equals("RESPONSABLE"))
+                        .filter(p -> !p.equals(RESPONSABLE))
                         .anyMatch(p -> qualified(c, user, p));
     }
 
     public void synchronize(Map<String, Object> c) {
-        if (!Set.of("ABIERTA", "CERRADA").contains(c.get("status")) || c.get("opened_at") != null)
+        if (!Set.of("ABIERTA", "CERRADA").contains(c.get(STATUS)) || c.get("opened_at") != null)
             return;
         String next = complete(c) ? "CERRADA" : "ABIERTA";
-        if (!next.equals(c.get("status"))) {
+        if (!next.equals(c.get(STATUS))) {
             repository.status(id(c, "id"), next);
             announce(c, "Estado del servicio: " + next);
-            c.put("status", next);
+            c.put(STATUS, next);
         }
     }
 
@@ -159,7 +165,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
         var recipients = new LinkedHashSet<UUID>();
         for (var e : enrollments.applicants(id(c, "id"))) recipients.add(id(e, "volunteer_id"));
         if (c.get("created_by") != null) recipients.add(id(c, "created_by"));
-        if (c.get("responsible_id") != null) recipients.add(id(c, "responsible_id"));
+        if (c.get(RESPONSIBLE_ID) != null) recipients.add(id(c, RESPONSIBLE_ID));
         for (var user : recipients)
             notifyUser(
                     user,
@@ -176,12 +182,12 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
     public void assignResponsible(Map<String, Object> c) {
         UUID next =
                 repository.members(id(c, "id")).stream()
-                        .filter(m -> m.position().equals("RESPONSABLE"))
+                        .filter(m -> m.position().equals(RESPONSABLE))
                         .map(Callout.Member::volunteer)
                         .findFirst()
                         .orElse(null);
         repository.synchronizeResponsible(
-                id(c, "id"), id(c, "responsible_id"), next, actor().id(), now());
+                id(c, "id"), id(c, RESPONSIBLE_ID), next, actor().id(), now());
     }
 
     public void lockCommitments(UUID user) {
@@ -191,9 +197,9 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
     public void reevaluate(UUID user) {
         for (var entry : enrollments.commitments(user)) {
             var c = locked(entry);
-            if (!time(c, "start_at").isAfter(now())) continue;
+            if (!time(c, START_AT).isAfter(now())) continue;
             for (var e : enrollments.activeForUser(entry, user))
-                if (!qualified(c, user, text(e, "position")))
+                if (!qualified(c, user, text(e, POSITION)))
                     enrollments.cancelIneligible(id(e, "id"));
             assignResponsible(c);
             synchronize(c);

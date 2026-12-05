@@ -250,7 +250,7 @@ class WorkflowTest {
         return id;
     }
 
-    Map<String, Object> callBody(LocalDateTime start, String code) {
+    Map<String, Object> callBody(LocalDateTime start) {
         var body = new LinkedHashMap<String, Object>();
         body.put("title", "Servicio público de prueba");
         body.put("description", "Actividad comunitaria");
@@ -578,7 +578,6 @@ class WorkflowTest {
         var id = service(start, start.plusHours(2));
         var admin = new Client().login("jefatura@demo.pe");
         var c = new Client().login("voluntario@demo.pe");
-        var boss = new Client().login("maria@demo.pe");
         c.enroll(id, "SOCORRISTA");
         admin.ok(
                 "/enrollments/" + enrollment(id, volunteer) + "/review",
@@ -1289,8 +1288,7 @@ class WorkflowTest {
         var start = freeSlot();
         var admin = new Client().login("jefatura@demo.pe");
         var recruiter = new Client().login("reclutador@demo.pe");
-        String code = "COD-" + UUID.randomUUID();
-        var body = callBody(start, code);
+        var body = callBody(start);
         assertEquals(403, recruiter.request("/callouts", "POST", body).statusCode());
         body.put("code", null);
         assertEquals(403, recruiter.request("/callouts", "POST", body).statusCode());
@@ -1321,7 +1319,7 @@ class WorkflowTest {
         var start = freeSlot();
         var admin = new Client().login("jefatura@demo.pe");
         var user = new Client().login("voluntario@demo.pe");
-        var body = callBody(start, "UPD-" + UUID.randomUUID());
+        var body = callBody(start);
         UUID id = UUID.fromString(admin.ok("/callouts", "POST", body).get("id").asText());
         admin.ok("/callouts/" + id + "/status", "POST", Map.of("status", "ABIERTA"));
         user.enroll(id, "SOCORRISTA");
@@ -1346,7 +1344,7 @@ class WorkflowTest {
         var start = freeSlot();
         var admin = new Client().login("jefatura@demo.pe");
         var user = new Client().login("voluntario@demo.pe");
-        var body = callBody(start, "BOS-" + UUID.randomUUID());
+        var body = callBody(start);
         body.put("totalVolunteers", 2);
         UUID id = UUID.fromString(admin.ok("/callouts", "POST", body).get("id").asText());
         admin.ok("/callouts/" + id + "/status", "POST", Map.of("status", "ABIERTA"));
@@ -1404,7 +1402,7 @@ class WorkflowTest {
     void fourVolunteersIncludeResponsiblePilotRadioAndGraduateMinimum() throws Exception {
         var start = freeSlot();
         var admin = new Client().login("jefatura@demo.pe");
-        var body = callBody(start, "T4-" + UUID.randomUUID());
+        var body = callBody(start);
         body.put("totalVolunteers", 4);
         body.put("graduateSlots", 1);
         body.put("radioSlots", 1);
@@ -1497,7 +1495,7 @@ class WorkflowTest {
     void oneGraduateIsOnePersonAndCannotBeReplacedByATrainee() throws Exception {
         var start = freeSlot();
         var admin = new Client().login("jefatura@demo.pe");
-        var body = callBody(start, "G-" + UUID.randomUUID());
+        var body = callBody(start);
         body.put("totalVolunteers", 1);
         body.put("graduateSlots", 1);
         UUID id = UUID.fromString(admin.ok("/callouts", "POST", body).get("id").asText());
@@ -1570,7 +1568,7 @@ class WorkflowTest {
     @Test
     void invalidTotalsAndRequirementsCannotBeSaved() throws Exception {
         var admin = new Client().login("jefatura@demo.pe");
-        var body = callBody(freeSlot(), "I-" + UUID.randomUUID());
+        var body = callBody(freeSlot());
         body.put("totalVolunteers", 0);
         assertEquals(400, admin.request("/callouts", "POST", body).statusCode());
         body.put("totalVolunteers", 1);
@@ -1589,7 +1587,7 @@ class WorkflowTest {
             throws Exception {
         var start = freeSlot();
         var admin = new Client().login("jefatura@demo.pe");
-        var body = callBody(start, "F-" + UUID.randomUUID());
+        var body = callBody(start);
         body.put("totalVolunteers", 1);
         UUID id = UUID.fromString(admin.ok("/callouts", "POST", body).get("id").asText());
         admin.ok("/callouts/" + id + "/status", "POST", Map.of("status", "ABIERTA"));
@@ -2013,10 +2011,7 @@ class WorkflowTest {
         var admin = new Client().login("jefatura@demo.pe");
         assertEquals("VOLUNTARIO", account.ok("/auth/me", "GET", null).get("role").asText());
         assertFalse(account.ok("/callouts/" + id, "GET", null).get("can_edit").asBoolean());
-        assertEquals(
-                403,
-                account.request("/callouts", "POST", callBody(start, "NO-" + UUID.randomUUID()))
-                        .statusCode());
+        assertEquals(403, account.request("/callouts", "POST", callBody(start)).statusCode());
         assertEquals(
                 403, account.request("/callouts/" + id + "/enrollments", "GET", null).statusCode());
         admin.assign(id, formerRecruiter, "SOCORRISTA");
@@ -2180,7 +2175,7 @@ class WorkflowTest {
     void retiredLevelsAreNeitherRequiredNorExposedAndCannotBlockParticipation() throws Exception {
         var admin = new Client().login("jefatura@demo.pe");
         var user = new Client().login("voluntario@demo.pe");
-        var body = callBody(freeSlot(), "LV-" + UUID.randomUUID());
+        var body = callBody(freeSlot());
         body.remove("level");
         body.remove("contact");
         UUID id = UUID.fromString(admin.ok("/callouts", "POST", body).get("id").asText());
@@ -2452,7 +2447,7 @@ class WorkflowTest {
                                 Map.of("reason", "No corresponde"))
                         .statusCode());
         var records = admin.ok("/attendance", "GET", null);
-        for (var record : records) assertEquals(0, record.get("deduction").asDouble());
+        for (var attendance : records) assertEquals(0, attendance.get("deduction").asDouble());
         assertEquals(
                 0,
                 admin.ok("/attendance/hours?month=" + YearMonth.from(end), "GET", null)
@@ -2891,7 +2886,7 @@ class WorkflowTest {
         var admin = new Client().login("jefatura@demo.pe");
         var other = new Client().login("jefatura2@demo.pe");
         var start = freeSlot();
-        var body = callBody(start, null);
+        var body = callBody(start);
         body.put("category", "E");
         var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         UUID a, b;
@@ -2946,7 +2941,7 @@ class WorkflowTest {
         var draft = service(start, start.plusHours(3));
         db.update("UPDATE callouts SET status='BORRADOR',service_code=NULL WHERE id=?", draft);
         var admin = new Client().login("jefatura@demo.pe");
-        var body = callBody(start, null);
+        var body = callBody(start);
         body.put("category", "G");
         body.put("totalVolunteers", 1);
         admin.ok("/callouts/" + draft, "PUT", body);
@@ -3201,11 +3196,7 @@ class WorkflowTest {
                         "SELECT count(*) FROM enrollments WHERE callout_id=? AND status='CONFIRMADA'",
                         Integer.class,
                         c));
-        assertTrue(
-                admin.ok("/callouts/" + c, "GET", null)
-                        .get("coverage")
-                        .asText()
-                        .equals("COMPLETA"));
+        assertEquals("COMPLETA", admin.ok("/callouts/" + c, "GET", null).get("coverage").asText());
     }
 
     @Test
@@ -3234,13 +3225,13 @@ class WorkflowTest {
                 pastStart,
                 id);
         var attendance = manager.ok("/callouts/" + id + "/attendance", "GET", null);
-        UUID record = null;
+        UUID attendanceId = null;
         for (var a : attendance)
             if (a.get("volunteer_id").asText().equals(volunteer.toString()))
-                record = UUID.fromString(a.get("id").asText());
-        assertNotNull(record);
+                attendanceId = UUID.fromString(a.get("id").asText());
+        assertNotNull(attendanceId);
         manager.ok(
-                "/attendance/" + record + "/confirm",
+                "/attendance/" + attendanceId + "/confirm",
                 "POST",
                 Map.of(
                         "checkIn",
@@ -3262,7 +3253,7 @@ class WorkflowTest {
         assertEquals(
                 403,
                 manager.request(
-                                "/attendance/" + record + "/confirm",
+                                "/attendance/" + attendanceId + "/confirm",
                                 "POST",
                                 Map.of(
                                         "checkIn",

@@ -9,6 +9,30 @@ import pe.cruzroja.convocatorias.operations.domain.*;
 import pe.cruzroja.convocatorias.shared.application.*;
 
 public class AttendanceUseCases extends UseCaseSupport implements GraduationEligibility {
+    private static final String CHECK_IN = "check_in";
+    private static final String START_AT = "start_at";
+    private static final String CALLOUT_ID = "callout_id";
+    private static final String VOLUNTEER_ID = "volunteer_id";
+    private static final String STATUS = "status";
+    private static final String CANCELADA = "CANCELADA";
+    private static final String END_AT = "end_at";
+    private static final String RESPONSIBLE_ID = "responsible_id";
+    private static final String POLICY_VERSION = "policy_version";
+    private static final String TITLE = "title";
+    private static final String PENDIENTE = "PENDIENTE";
+    private static final String REVISION = "REVISION";
+    private static final String JEFATURA = "JEFATURA";
+    private static final String EARNED = "earned";
+    private static final String HOURS = "hours";
+    private static final String PENDING = "pending";
+    private static final String DEDUCTIONS = "deductions";
+    private static final String ADJUSTMENT = "adjustment";
+    private static final String MONTH = "month";
+    private static final String CLOSED = "closed";
+    private static final String MONTHS = "months";
+    private static final String REVIEW_LINK = "/services?review=";
+    private static final String DEDUCTIONS_LABEL = " h | Deducciones: ";
+
     private final AttendanceRecordRepository attendanceRecords;
     private final AttendanceReviewRepository attendanceReviews;
     private final JustificationRepository justificationRecords;
@@ -22,29 +46,32 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     private final GraduationService graduation;
     private final ImageInspector images;
 
-    public AttendanceUseCases(
+    /** Persistence ports used to read and update attendance and its related commitments. */
+    public record Repositories(
             AttendanceRecordRepository attendanceRecords,
             AttendanceReviewRepository attendanceReviews,
             JustificationRepository justificationRecords,
             MonthlyReportRepository monthlyReports,
             AttendanceDirectoryRepository userDirectory,
             EnrollmentRepository enrollments,
-            CalloutRepository callouts,
+            CalloutRepository callouts) {}
+
+    public AttendanceUseCases(
+            Repositories repositories,
             CalloutWorkflow services,
             ServiceMaintenance maintenance,
             MonthlyLedger ledger,
             GraduationSettings settings,
             ImageInspector images,
-            ExecutionContext context,
-            NotificationPublisher notifications) {
-        super(context, notifications);
-        this.attendanceRecords = attendanceRecords;
-        this.attendanceReviews = attendanceReviews;
-        this.justificationRecords = justificationRecords;
-        this.monthlyReports = monthlyReports;
-        this.userDirectory = userDirectory;
-        this.enrollments = enrollments;
-        this.callouts = callouts;
+            UseCaseEnvironment environment) {
+        super(environment.context(), environment.notifications());
+        this.attendanceRecords = repositories.attendanceRecords();
+        this.attendanceReviews = repositories.attendanceReviews();
+        this.justificationRecords = repositories.justificationRecords();
+        this.monthlyReports = repositories.monthlyReports();
+        this.userDirectory = repositories.userDirectory();
+        this.enrollments = repositories.enrollments();
+        this.callouts = repositories.callouts();
         this.services = services;
         this.maintenance = maintenance;
         this.ledger = ledger;
@@ -88,9 +115,9 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     private Map<String, Object> withComputedFields(Map<String, Object> attendance) {
         attendance.put(
                 "late_minutes",
-                ServiceRules.lateSeconds(time(attendance, "start_at"), time(attendance, "check_in"))
+                ServiceRules.lateSeconds(time(attendance, START_AT), time(attendance, CHECK_IN))
                         / 60.0);
-        attendance.put("month_closed", ledger.closed(YearMonth.from(time(attendance, "start_at"))));
+        attendance.put("month_closed", ledger.closed(YearMonth.from(time(attendance, START_AT))));
         attendance.put("deduction", rounded(deduction(attendance)));
         attendance.put("review_requests", attendanceReviews.reviews(id(attendance, "id")));
         return attendance;
@@ -109,7 +136,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
 
     public void mark(UUID enrollmentId, Mark request) {
         var enrollment = ownEnrollment(enrollmentId, "Solo puedes marcar tu asistencia.");
-        var callout = services.locked(id(enrollment, "callout_id"));
+        var callout = services.locked(id(enrollment, CALLOUT_ID));
         ledger.ensureOpen(callout);
         enrollment = enrollments.find(enrollmentId, false);
         ensureConfirmedService(
@@ -130,14 +157,14 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
 
     private Map<String, Object> ownEnrollment(UUID enrollmentId, String deniedMessage) {
         var enrollment = enrollments.find(enrollmentId, false);
-        require(actor().id().equals(enrollment.get("volunteer_id")), deniedMessage);
+        require(actor().id().equals(enrollment.get(VOLUNTEER_ID)), deniedMessage);
         return enrollment;
     }
 
     private static void ensureConfirmedService(
             Map<String, Object> enrollment, Map<String, Object> callout, String message) {
         valid(
-                text(enrollment, "status").equals("CONFIRMADA")
+                text(enrollment, STATUS).equals("CONFIRMADA")
                         && text(callout, "kind").equals("SERVICIO"),
                 message);
     }
@@ -146,54 +173,54 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         valid(
                 callout.get("opened_at") != null
                         && callout.get("closed_at") == null
-                        && !text(callout, "status").equals("CANCELADA"),
+                        && !text(callout, STATUS).equals(CANCELADA),
                 "El encargado debe abrir el servicio y aún no cerrarlo.");
     }
 
     private void ensureWithinMarkingWindow(Map<String, Object> callout) {
         valid(
-                !now().isBefore(time(callout, "start_at").minusHours(1))
-                        && !now().isAfter(time(callout, "end_at").plusHours(1)),
+                !now().isBefore(time(callout, START_AT).minusHours(1))
+                        && !now().isAfter(time(callout, END_AT).plusHours(1)),
                 "Marcación fuera de la ventana del servicio. Solicita revisión.");
     }
 
     /** Quien valida la asistencia: el responsable del servicio o, si no hay, el propio actor. */
     private UUID reviewerOf(Map<String, Object> callout) {
-        return callout.get("responsible_id") == null ? actor().id() : id(callout, "responsible_id");
+        return callout.get(RESPONSIBLE_ID) == null ? actor().id() : id(callout, RESPONSIBLE_ID);
     }
 
     private void validateMarkAction(
             String action, Map<String, Object> callout, Map<String, Object> attendance) {
         if (action.equals("ENTRADA")) {
             valid(
-                    now().isBefore(time(callout, "end_at")),
+                    now().isBefore(time(callout, END_AT)),
                     "El servicio terminó; solicita revisión si faltó registrar tu entrada.");
-            valid(attendance.get("check_in") == null, "Ya registraste tu entrada.");
+            valid(attendance.get(CHECK_IN) == null, "Ya registraste tu entrada.");
         } else
             valid(
                     action.equals("SALIDA")
-                            && attendance.get("check_in") != null
+                            && attendance.get(CHECK_IN) != null
                             && attendance.get("check_out") == null,
                     "Registra primero tu entrada; la salida no puede repetirse.");
     }
 
     public void confirm(UUID attendanceId, Confirmation request) {
         var attendance = attendanceRecords.find(attendanceId, false);
-        var callout = services.locked(id(attendance, "callout_id"));
+        var callout = services.locked(id(attendance, CALLOUT_ID));
         services.operationPermission(callout);
         ledger.ensureOpen(callout);
         var model =
                 new Attendance(
                         attendanceId,
                         new ServiceWindow(
-                                time(callout, "start_at"),
-                                time(callout, "end_at"),
+                                time(callout, START_AT),
+                                time(callout, END_AT),
                                 time(callout, "deadline")),
-                        text(attendance, "status"),
-                        time(attendance, "check_in"),
-                        ((Number) attendance.get("policy_version")).intValue(),
+                        text(attendance, STATUS),
+                        time(attendance, CHECK_IN),
+                        ((Number) attendance.get(POLICY_VERSION)).intValue(),
                         false,
-                        "CANCELADA".equals(callout.get("status")));
+                        CANCELADA.equals(callout.get(STATUS)));
         double hours =
                 model.confirm(
                         request.checkIn(), request.checkOut(), request.hours(), chief(), now());
@@ -204,14 +231,14 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                 rounded(hours),
                 actor().id(),
                 request.observations());
-        UUID volunteer = id(attendance, "volunteer_id");
+        UUID volunteer = id(attendance, VOLUNTEER_ID);
         boolean reviewsApproved =
                 approvePendingReviews(attendanceId, volunteer, hours, request.observations());
         if (!reviewsApproved)
             notifyUser(
                     volunteer,
                     "ASISTENCIA",
-                    "Asistencia confirmada: " + hours + " h. " + callout.get("title"),
+                    "Asistencia confirmada: " + hours + " h. " + callout.get(TITLE),
                     "/services?attendance=" + attendanceId);
         graduationAlert(volunteer);
     }
@@ -221,27 +248,27 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
             UUID attendanceId, UUID volunteer, double hours, String observations) {
         boolean anyApproved = false;
         for (var review : attendanceReviews.reviews(attendanceId))
-            if ("PENDIENTE".equals(review.get("status"))) {
+            if (PENDIENTE.equals(review.get(STATUS))) {
                 anyApproved = true;
                 UUID reviewId = id(review, "id");
                 attendanceReviews.resolveReview(
-                        new AttendanceReview(reviewId, "PENDIENTE")
+                        new AttendanceReview(reviewId, PENDIENTE)
                                 .resolve(true, observations, actor().id(), now()));
                 notifyUser(
                         volunteer,
-                        "REVISION",
+                        REVISION,
                         "Revisión de asistencia aprobada: " + hours + " h. " + observations,
-                        "/services?review=" + reviewId);
+                        REVIEW_LINK + reviewId);
             }
         return anyApproved;
     }
 
     public void correction(UUID enrollmentId, Reason request) {
         var enrollment = ownEnrollment(enrollmentId, "Solo puedes solicitar revisión propia.");
-        var callout = services.locked(id(enrollment, "callout_id"));
+        var callout = services.locked(id(enrollment, CALLOUT_ID));
         ledger.ensureOpen(callout);
         ensureConfirmedService(enrollment, callout, "No corresponde revisión de asistencia.");
-        valid(!time(callout, "start_at").isAfter(now()), "El servicio aún no comenzó.");
+        valid(!time(callout, START_AT).isAfter(now()), "El servicio aún no comenzó.");
         attendanceRecords.correction(
                 enrollmentId,
                 actor().id(),
@@ -257,52 +284,52 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                 callout,
                 userDirectory.userName(actor().id())
                         + " solicita revisión de asistencia en "
-                        + callout.get("title"),
+                        + callout.get(TITLE),
                 "/callouts/" + callout.get("id") + "?attendance=" + attendanceId);
         notifyUser(
                 actor().id(),
-                "REVISION",
+                REVISION,
                 "Solicitud de revisión de asistencia recibida y pendiente de validación.",
-                "/services?review=" + reviewId);
+                REVIEW_LINK + reviewId);
     }
 
     private void ensureNoPendingReview(UUID attendanceId) {
         valid(
                 attendanceReviews.reviews(attendanceId).stream()
-                        .noneMatch(review -> "PENDIENTE".equals(review.get("status"))),
+                        .noneMatch(review -> PENDIENTE.equals(review.get(STATUS))),
                 "Ya hay una solicitud de revisión pendiente para esta asistencia.");
     }
 
     private void notifyReviewers(Map<String, Object> callout, String message, String link) {
         var recipients = new LinkedHashSet<>(userDirectory.chiefs());
-        if (callout.get("responsible_id") != null) recipients.add(id(callout, "responsible_id"));
+        if (callout.get(RESPONSIBLE_ID) != null) recipients.add(id(callout, RESPONSIBLE_ID));
         for (var recipient : recipients)
-            if (!recipient.equals(actor().id())) notifyUser(recipient, "REVISION", message, link);
+            if (!recipient.equals(actor().id())) notifyUser(recipient, REVISION, message, link);
     }
 
     public Map<String, Object> reviewRequest(UUID reviewId) {
         var review = attendanceReviews.review(reviewId, false);
-        if (!chief() && !actor().id().equals(review.get("volunteer_id")))
-            services.operationPermission(callouts.snapshot(id(review, "callout_id"), false));
+        if (!chief() && !actor().id().equals(review.get(VOLUNTEER_ID)))
+            services.operationPermission(callouts.snapshot(id(review, CALLOUT_ID), false));
         return review;
     }
 
     public void rejectReview(UUID reviewId, Resolution resolution) {
         var initial = attendanceReviews.review(reviewId, false);
-        var callout = services.locked(id(initial, "callout_id"));
+        var callout = services.locked(id(initial, CALLOUT_ID));
         services.operationPermission(callout);
         var review = attendanceReviews.review(reviewId, true);
         valid(
                 !resolution.approved(),
                 "Para aprobar confirma primero las marcas y horas de la asistencia.");
         attendanceReviews.resolveReview(
-                new AttendanceReview(reviewId, text(review, "status"))
+                new AttendanceReview(reviewId, text(review, STATUS))
                         .resolve(false, resolution.comment(), actor().id(), now()));
         notifyUser(
-                id(review, "volunteer_id"),
-                "REVISION",
+                id(review, VOLUNTEER_ID),
+                REVISION,
                 "Revisión de asistencia rechazada: " + resolution.comment(),
-                "/services?review=" + reviewId);
+                REVIEW_LINK + reviewId);
     }
 
     public void justify(UUID attendanceId, Reason request) {
@@ -312,20 +339,20 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     public void justify(UUID attendanceId, Reason request, byte[] evidenceImage) {
         require(!chief(), "Jefatura no está sujeta a penalizaciones ni necesita justificarse.");
         var initial = attendanceRecords.find(attendanceId, false);
-        var callout = services.locked(id(initial, "callout_id"));
+        var callout = services.locked(id(initial, CALLOUT_ID));
         var attendance = attendanceRecords.find(attendanceId, true);
         require(
-                actor().id().equals(attendance.get("volunteer_id")),
+                actor().id().equals(attendance.get(VOLUNTEER_ID)),
                 "Solo puedes justificar tu asistencia.");
         valid(
-                !time(callout, "end_at").isAfter(now()),
+                !time(callout, END_AT).isAfter(now()),
                 "Presenta la justificación después del servicio.");
         ensurePenalized(attendance, callout);
         valid(
-                ServiceRules.canJustify(time(callout, "end_at"), now()),
+                ServiceRules.canJustify(time(callout, END_AT), now()),
                 "El plazo para justificar ausencias o tardanzas vence 72 horas después de terminado el servicio.");
         valid(
-                !"CANCELADA".equals(callout.get("status")),
+                !CANCELADA.equals(callout.get(STATUS)),
                 "Un servicio cancelado no genera penalizaciones.");
         var evidence = EvidenceFile.inspect(evidenceImage, images);
         UUID justificationId = UUID.randomUUID();
@@ -336,7 +363,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                 request.reason(),
                 now(),
                 false,
-                time(attendance, "check_in") == null ? "AUSENCIA" : "TARDANZA");
+                time(attendance, CHECK_IN) == null ? "AUSENCIA" : "TARDANZA");
         justificationRecords.evidence(justificationId, evidence);
         notifyChiefsOfJustification(justificationId, callout);
     }
@@ -345,12 +372,12 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     private static void ensurePenalized(
             Map<String, Object> attendance, Map<String, Object> callout) {
         valid(
-                text(attendance, "status").equals("AUSENTE")
-                        || ((Number) attendance.get("policy_version")).intValue() >= 2
+                text(attendance, STATUS).equals("AUSENTE")
+                        || ((Number) attendance.get(POLICY_VERSION)).intValue() >= 2
                                 && ServiceRules.tardyDeduction(
-                                                time(callout, "start_at"),
-                                                time(callout, "end_at"),
-                                                time(attendance, "check_in"),
+                                                time(callout, START_AT),
+                                                time(callout, END_AT),
+                                                time(attendance, CHECK_IN),
                                                 false)
                                         > 0,
                 "No hay inasistencia ni tardanza penalizable. Para otros errores solicita revisión.");
@@ -368,7 +395,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                             + " presentó una justificación de "
                             + justification.get("kind")
                             + " en "
-                            + callout.get("title"),
+                            + callout.get(TITLE),
                     "/justifications?request=" + justificationId);
     }
 
@@ -376,7 +403,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         var rows = justificationRecords.justifications(chief() ? null : actor().id());
         for (var justification : rows) {
             justification.put(
-                    "month_closed", ledger.closed(YearMonth.from(time(justification, "start_at"))));
+                    "month_closed", ledger.closed(YearMonth.from(time(justification, START_AT))));
             justification.put(
                     "history", justificationRecords.justificationHistory(id(justification, "id")));
         }
@@ -389,14 +416,14 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         valid(
                 !"REEMPLAZO".equals(initial.get("kind")),
                 "Asigna el reemplazo desde la solicitud antes de aprobarla.");
-        var callout = services.locked(id(initial, "callout_id"));
+        var callout = services.locked(id(initial, CALLOUT_ID));
         var justification = justificationRecords.justification(justificationId, true);
         var attendance = justificationRecords.justificationAttendance(justificationId);
         double deductionBefore = rounded(deduction(attendance));
         attendance.put("justification_status", resolution.approved() ? "APROBADA" : "RECHAZADA");
         double deductionAfter = rounded(deduction(attendance));
         var decision =
-                new Justification(justificationId, text(justification, "status"))
+                new Justification(justificationId, text(justification, STATUS))
                         .resolve(
                                 resolution.approved(),
                                 resolution.comment(),
@@ -405,10 +432,10 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                                 deductionBefore,
                                 deductionAfter);
         justificationRecords.decision(decision);
-        UUID volunteer = id(justification, "volunteer_id");
+        UUID volunteer = id(justification, VOLUNTEER_ID);
         if (ledger.closed(callout) && decision.deductionDelta() != 0)
             justificationRecords.adjustment(
-                    YearMonth.from(time(callout, "start_at")), volunteer, decision);
+                    YearMonth.from(time(callout, START_AT)), volunteer, decision);
         notifyUser(
                 volunteer,
                 "JUSTIFICACION",
@@ -427,7 +454,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     }
 
     Map<String, Object> summary(UUID user, YearMonth month) {
-        boolean exempt = "JEFATURA".equals(userDirectory.userRole(user));
+        boolean exempt = JEFATURA.equals(userDirectory.userRole(user));
         return ledger.closed(month)
                 ? closedMonthSummary(user, month, exempt)
                 : openMonthSummary(user, month, exempt);
@@ -439,22 +466,22 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         var result = new LinkedHashMap<String, Object>();
         result.putAll(
                 snapshotRows.isEmpty()
-                        ? Map.of("earned", 0, "deductions", 0, "hours", 0, "pending", 0)
+                        ? Map.of(EARNED, 0, DEDUCTIONS, 0, HOURS, 0, PENDING, 0)
                         : snapshotRows.get(0));
         var balance =
                 new MonthlyBalance(
-                        ((Number) result.get("earned")).doubleValue(),
-                        ((Number) result.get("deductions")).doubleValue(),
-                        ((Number) result.get("hours")).doubleValue(),
+                        ((Number) result.get(EARNED)).doubleValue(),
+                        ((Number) result.get(DEDUCTIONS)).doubleValue(),
+                        ((Number) result.get(HOURS)).doubleValue(),
                         monthlyReports.deductionDelta(user, month),
                         exempt);
         result.put("original_hours", balance.originalHours());
         result.put("original_deductions", balance.originalDeduction());
-        result.put("adjustment", balance.adjustment());
-        result.put("deductions", balance.deductions());
-        result.put("hours", balance.hours());
-        result.put("month", month.toString());
-        result.put("closed", true);
+        result.put(ADJUSTMENT, balance.adjustment());
+        result.put(DEDUCTIONS, balance.deductions());
+        result.put(HOURS, balance.hours());
+        result.put(MONTH, month.toString());
+        result.put(CLOSED, true);
         return result;
     }
 
@@ -463,26 +490,27 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         var monthAttendances =
                 monthlyReports.monthlyRecords(
                         user, month, !chief() && !user.equals(actor().id()) ? actor().id() : null);
-        double earned = 0, deductions = 0;
+        double earned = 0;
+        double deductions = 0;
         int pending = 0;
         for (var attendance : monthAttendances) {
-            if (text(attendance, "status").equals("CONFIRMADA")
+            if (text(attendance, STATUS).equals("CONFIRMADA")
                     && attendance.get("approved_hours") != null)
                 earned += ((Number) attendance.get("approved_hours")).doubleValue();
             if (!exempt) deductions += deduction(attendance);
-            if (Set.of("PENDIENTE_REVISION", "INCOMPLETA").contains(text(attendance, "status")))
+            if (Set.of("PENDIENTE_REVISION", "INCOMPLETA").contains(text(attendance, STATUS)))
                 pending++;
         }
         return Map.of(
-                "month",
+                MONTH,
                 month.toString(),
-                "earned",
+                EARNED,
                 rounded(earned),
-                "deductions",
+                DEDUCTIONS,
                 rounded(deductions),
-                "hours",
+                HOURS,
                 rounded(earned - deductions),
-                "pending",
+                PENDING,
                 pending);
     }
 
@@ -502,19 +530,19 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     }
 
     public Object progress() {
-        if (chief())
-            return Map.of("applicable", false, "condition", "JEFATURA", "months", List.of());
+        if (chief()) return Map.of("applicable", false, "condition", JEFATURA, MONTHS, List.of());
         maintenance.refresh();
-        double earned = 0, deductions = 0;
+        double earned = 0;
+        double deductions = 0;
         int pending = 0;
         var details = new ArrayList<Map<String, Object>>();
         for (var month : monthlyReports.months(actor().id())) {
             if (actor().graduated() && month.getYear() != now().getYear()) continue;
             var row = summary(actor().id(), YearMonth.from(month));
             details.add(row);
-            earned += ((Number) row.get("earned")).doubleValue();
-            deductions += ((Number) row.get("deductions")).doubleValue();
-            pending += ((Number) row.get("pending")).intValue();
+            earned += ((Number) row.get(EARNED)).doubleValue();
+            deductions += ((Number) row.get(DEDUCTIONS)).doubleValue();
+            pending += ((Number) row.get(PENDING)).intValue();
         }
         var graduationProgress =
                 graduation.progress(
@@ -537,14 +565,14 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                 now().getYear(),
                 "eligible_for_graduation",
                 reachedTarget,
-                "months",
+                MONTHS,
                 details);
     }
 
     public GraduationEligibility.Assessment assess(UUID user) {
         double balance = 0;
         for (var month : monthlyReports.months(user))
-            balance += ((Number) summary(user, YearMonth.from(month)).get("hours")).doubleValue();
+            balance += ((Number) summary(user, YearMonth.from(month)).get(HOURS)).doubleValue();
         return new GraduationEligibility.Assessment(
                 rounded(balance), graduation.progress(0, 0, 0, false).required());
     }
@@ -578,32 +606,35 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
 
     private Map<String, Object> yearly(UUID user, int year) {
         valid(year >= 1900 && year <= 9999, "Año de reporte no válido.");
-        double earned = 0, deductions = 0, hours = 0, adjustment = 0;
+        double earned = 0;
+        double deductions = 0;
+        double hours = 0;
+        double adjustment = 0;
         int pending = 0;
         var months = new ArrayList<Map<String, Object>>();
         for (int monthNumber = 1; monthNumber <= 12; monthNumber++) {
             var row = summary(user, YearMonth.of(year, monthNumber));
             months.add(row);
-            earned += ((Number) row.get("earned")).doubleValue();
-            deductions += ((Number) row.get("deductions")).doubleValue();
-            hours += ((Number) row.get("hours")).doubleValue();
-            pending += ((Number) row.get("pending")).intValue();
-            adjustment += ((Number) row.getOrDefault("adjustment", 0)).doubleValue();
+            earned += ((Number) row.get(EARNED)).doubleValue();
+            deductions += ((Number) row.get(DEDUCTIONS)).doubleValue();
+            hours += ((Number) row.get(HOURS)).doubleValue();
+            pending += ((Number) row.get(PENDING)).intValue();
+            adjustment += ((Number) row.getOrDefault(ADJUSTMENT, 0)).doubleValue();
         }
         return Map.of(
                 "year",
                 year,
-                "earned",
+                EARNED,
                 rounded(earned),
-                "deductions",
+                DEDUCTIONS,
                 rounded(deductions),
-                "hours",
+                HOURS,
                 rounded(hours),
-                "adjustment",
+                ADJUSTMENT,
                 rounded(adjustment),
-                "pending",
+                PENDING,
                 pending,
-                "months",
+                MONTHS,
                 months);
     }
 
@@ -612,7 +643,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         maintenance.refresh();
         valid(year >= 1900 && year <= 9999, "Año no válido.");
         return userDirectory.users().stream()
-                .filter(user -> !"JEFATURA".equals(user.get("role")))
+                .filter(user -> !JEFATURA.equals(user.get("role")))
                 .map(
                         user -> {
                             var row = new LinkedHashMap<String, Object>(user);
@@ -626,28 +657,28 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         var lines = new ArrayList<String>();
         lines.add(
                 "Total anual: reconocidas "
-                        + row.get("earned")
-                        + " h | Deducciones: "
-                        + row.get("deductions")
+                        + row.get(EARNED)
+                        + DEDUCTIONS_LABEL
+                        + row.get(DEDUCTIONS)
                         + " h | Saldo neto: "
-                        + row.get("hours")
+                        + row.get(HOURS)
                         + " h | Pendientes: "
-                        + row.get("pending"));
+                        + row.get(PENDING));
         @SuppressWarnings("unchecked")
-        var months = (List<Map<String, Object>>) row.get("months");
+        var months = (List<Map<String, Object>>) row.get(MONTHS);
         for (var month : months) {
             lines.add(
-                    month.get("month")
+                    month.get(MONTH)
                             + " | Reconocidas: "
-                            + month.get("earned")
-                            + " h | Deducciones: "
-                            + month.get("deductions")
+                            + month.get(EARNED)
+                            + DEDUCTIONS_LABEL
+                            + month.get(DEDUCTIONS)
                             + " h | Saldo: "
-                            + month.get("hours")
+                            + month.get(HOURS)
                             + " h"
-                            + (Boolean.TRUE.equals(month.get("closed"))
+                            + (Boolean.TRUE.equals(month.get(CLOSED))
                                     ? " | Mes aprobado | Ajuste posterior: "
-                                            + month.get("adjustment")
+                                            + month.get(ADJUSTMENT)
                                             + " h"
                                     : " | Sin cierre aprobado"));
         }
@@ -676,15 +707,15 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         require(!chief(), "Jefatura consulta los reportes generales.");
         var row = hours(month);
         return new Document(
-                "mis-horas-" + row.get("month") + ".pdf",
-                "Mis horas - " + row.get("month"),
+                "mis-horas-" + row.get(MONTH) + ".pdf",
+                "Mis horas - " + row.get(MONTH),
                 List.of(
-                        "Reconocidas: " + row.get("earned") + " h",
-                        "Deducciones: " + row.get("deductions") + " h",
-                        "Saldo neto: " + row.get("hours") + " h",
-                        "Pendientes: " + row.get("pending"),
+                        "Reconocidas: " + row.get(EARNED) + " h",
+                        "Deducciones: " + row.get(DEDUCTIONS) + " h",
+                        "Saldo neto: " + row.get(HOURS) + " h",
+                        "Pendientes: " + row.get(PENDING),
                         "Ajustes posteriores al cierre: "
-                                + row.getOrDefault("adjustment", 0)
+                                + row.getOrDefault(ADJUSTMENT, 0)
                                 + " h"));
     }
 
@@ -694,7 +725,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         var parsed = YearMonth.parse(month);
         var rows = monthlyReports.reportStatus(parsed);
         var row = new LinkedHashMap<String, Object>();
-        row.put("status", rows.isEmpty() ? "EN_CURSO" : rows.get(0).get("status"));
+        row.put(STATUS, rows.isEmpty() ? "EN_CURSO" : rows.get(0).get(STATUS));
         row.put("approved_at", rows.isEmpty() ? null : rows.get(0).get("approved_at"));
         row.put("due", parsed.plusMonths(1).atDay(3).toString());
         row.put(
@@ -724,9 +755,9 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                     "Reporte de "
                             + parsed
                             + " aprobado y publicado. Saldo: "
-                            + monthSummary.get("hours")
+                            + monthSummary.get(HOURS)
                             + " h.",
-                    "JEFATURA".equals(user.get("role"))
+                    JEFATURA.equals(user.get("role"))
                             ? "/reports?month=" + parsed
                             : "/services?month=" + parsed);
         }
@@ -739,19 +770,19 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
             lines.add(
                     row.get("name")
                             + " | Reconocidas: "
-                            + row.get("earned")
-                            + " h | Deducciones: "
-                            + row.get("deductions")
+                            + row.get(EARNED)
+                            + DEDUCTIONS_LABEL
+                            + row.get(DEDUCTIONS)
                             + " h | Saldo: "
-                            + row.get("hours")
+                            + row.get(HOURS)
                             + " h | Pendientes: "
-                            + row.get("pending"));
-            if (Boolean.TRUE.equals(row.get("closed")))
+                            + row.get(PENDING));
+            if (Boolean.TRUE.equals(row.get(CLOSED)))
                 lines.add(
                         "Cierre original: "
                                 + row.get("original_hours")
                                 + " h | Ajustes posteriores: "
-                                + row.get("adjustment")
+                                + row.get(ADJUSTMENT)
                                 + " h");
         }
         return new Document(
@@ -763,7 +794,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     }
 
     private double deduction(Map<String, Object> attendance) {
-        boolean absent = text(attendance, "status").equals("AUSENTE");
+        boolean absent = text(attendance, STATUS).equals("AUSENTE");
         boolean approved =
                 "APROBADA".equals(attendance.get("justification_status"))
                         && Objects.equals(
@@ -772,14 +803,14 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         return new Attendance(
                         id(attendance, "id"),
                         new ServiceWindow(
-                                time(attendance, "start_at"),
-                                time(attendance, "end_at"),
-                                time(attendance, "start_at")),
-                        text(attendance, "status"),
-                        time(attendance, "check_in"),
-                        ((Number) attendance.get("policy_version")).intValue(),
-                        "JEFATURA".equals(attendance.get("volunteer_role")),
-                        "CANCELADA".equals(attendance.get("callout_status")))
+                                time(attendance, START_AT),
+                                time(attendance, END_AT),
+                                time(attendance, START_AT)),
+                        text(attendance, STATUS),
+                        time(attendance, CHECK_IN),
+                        ((Number) attendance.get(POLICY_VERSION)).intValue(),
+                        JEFATURA.equals(attendance.get("volunteer_role")),
+                        CANCELADA.equals(attendance.get("callout_status")))
                 .deduction(approved);
     }
 }

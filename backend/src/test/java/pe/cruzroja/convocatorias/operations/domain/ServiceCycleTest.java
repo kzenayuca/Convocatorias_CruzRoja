@@ -19,8 +19,8 @@ class ServiceCycleTest {
         assertEquals(
                 "G-ENE-2028-001",
                 new ServiceCode("G", LocalDateTime.of(2028, 1, 1, 0, 0), 1).value());
-        assertThrows(
-                IllegalArgumentException.class, () -> new ServiceCode("X", LocalDateTime.now(), 1));
+        var createdAt = LocalDateTime.of(2027, 2, 28, 23, 59);
+        assertThrows(IllegalArgumentException.class, () -> new ServiceCode("X", createdAt, 1));
     }
 
     @Test

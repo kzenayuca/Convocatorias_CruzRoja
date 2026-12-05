@@ -12,15 +12,26 @@ import java.util.UUID;
 @Table(name = "attendance_records")
 public class AttendanceEntity {
     @Id private UUID id;
+
+    @Column(name = "check_in")
     private LocalDateTime checkIn;
+
+    @Column(name = "check_out")
     private LocalDateTime checkOut;
 
     @Column(precision = 10, scale = 4)
     private BigDecimal approvedHours;
 
+    @Column(name = "status")
     private String status;
+
+    @Column(name = "signed")
     private boolean signed;
+
+    @Column(name = "policy_version")
     private int policyVersion;
+
+    @Column(name = "responsible_id")
     private UUID responsibleId;
 
     @Column(columnDefinition = "text")

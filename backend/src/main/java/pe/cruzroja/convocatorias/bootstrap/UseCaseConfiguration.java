@@ -88,7 +88,7 @@ public class UseCaseConfiguration {
             NotificationPublisher n,
             PlatformTransactionManager tx) {
         return transactional(
-                new ReplacementUseCases(j, d, e, w, l, i, c, n),
+                new ReplacementUseCases(j, d, e, w, l, i, new UseCaseEnvironment(c, n)),
                 tx,
                 "submit",
                 "resolve",
@@ -123,6 +123,7 @@ public class UseCaseConfiguration {
             NotificationPublisher n,
             PlatformTransactionManager tx) {
         return transactional(
+                new ServicesUseCases(r, e, m, w, l, i, new UseCaseEnvironment(c, n)),
                 new ServicesUseCases(
                         r,
                         e,
@@ -196,20 +197,14 @@ public class UseCaseConfiguration {
             PlatformTransactionManager tx) {
         return transactional(
                 new AttendanceUseCases(
-                        records,
-                        reviews,
-                        justifications,
-                        reports,
-                        directory,
-                        e,
-                        callouts,
+                        new AttendanceUseCases.Repositories(
+                                records, reviews, justifications, reports, directory, e, callouts),
                         w,
                         m,
                         l,
                         settings,
                         images,
-                        c,
-                        n),
+                        new UseCaseEnvironment(c, n)),
                 tx,
                 "mark",
                 "confirm",

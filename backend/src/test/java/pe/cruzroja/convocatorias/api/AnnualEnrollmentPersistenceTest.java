@@ -181,31 +181,28 @@ class AnnualEnrollmentPersistenceTest {
     @Test
     void cyclesHistoryAndNotificationsRollbackTogether() {
         UUID user = UUID.randomUUID();
+        var transaction = new TransactionTemplate(transactions);
         assertThrows(
                 IllegalStateException.class,
                 () ->
-                        new TransactionTemplate(transactions)
-                                .executeWithoutResult(
-                                        status -> {
-                                            createVolunteer(user);
-                                            commitment(user, AT.plusYears(1), "CONFIRMADA");
-                                            repository.register(user, 2040, CHIEF, AT);
-                                            repository.graduation(
-                                                    user,
-                                                    CHIEF,
-                                                    AT,
-                                                    new GraduationEligibilityData(150, 150),
-                                                    "Revisión");
-                                            repository.preserveCommitments(user, CHIEF, AT);
-                                            notifications.publish(
-                                                    user,
-                                                    "CUENTA",
-                                                    "Graduación aprobada",
-                                                    "/profile");
-                                            assertEquals(2, repository.list(user).size());
-                                            throw new IllegalStateException(
-                                                    "Simulación de fallo posterior");
-                                        }));
+                        transaction.executeWithoutResult(
+                                status -> {
+                                    createVolunteer(user);
+                                    commitment(user, AT.plusYears(1), "CONFIRMADA");
+                                    repository.register(user, 2040, CHIEF, AT);
+                                    repository.graduation(
+                                            user,
+                                            CHIEF,
+                                            AT,
+                                            new GraduationEligibilityData(150, 150),
+                                            "Revisión");
+                                    repository.preserveCommitments(user, CHIEF, AT);
+                                    notifications.publish(
+                                            user, "CUENTA", "Graduación aprobada", "/profile");
+                                    assertEquals(2, repository.list(user).size());
+                                    throw new IllegalStateException(
+                                            "Simulación de fallo posterior");
+                                }));
 
         assertTrue(repository.list(user).isEmpty());
         assertEquals(

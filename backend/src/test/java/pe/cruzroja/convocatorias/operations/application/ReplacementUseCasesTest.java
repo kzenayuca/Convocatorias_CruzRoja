@@ -93,8 +93,7 @@ class ReplacementUseCasesTest {
                         workflow,
                         mock(MonthlyLedger.class),
                         mock(ImageInspector.class),
-                        context,
-                        notifications);
+                        new UseCaseEnvironment(context, notifications));
     }
 
     private void actingAsChief() {
@@ -110,16 +109,16 @@ class ReplacementUseCasesTest {
     @Test
     void submit_jefatura_lanzaAccessDeniedSinLeerInscripciones() {
         actingAsChief();
-
-        assertThrows(AccessDenied.class, () -> useCases.submit(enrollmentId, reason(), null));
+        var submission = reason();
+        assertThrows(AccessDenied.class, () -> useCases.submit(enrollmentId, submission, null));
         verifyNoInteractions(enrollments);
     }
 
     @Test
     void submit_inscripcionDeOtroVoluntario_lanzaAccessDenied() {
         enrollment.put("volunteer_id", UUID.randomUUID());
-
-        assertThrows(AccessDenied.class, () -> useCases.submit(enrollmentId, reason(), null));
+        var submission = reason();
+        assertThrows(AccessDenied.class, () -> useCases.submit(enrollmentId, submission, null));
         verify(justificationRecords, never())
                 .requestReplacement(any(), any(), any(), any(), any(), any());
     }
@@ -127,10 +126,11 @@ class ReplacementUseCasesTest {
     @Test
     void submit_servicioYaAbierto_rechazaLaSolicitud() {
         callout.put("opened_at", NOW);
+        var submission = reason();
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> useCases.submit(enrollmentId, reason(), null));
+                () -> useCases.submit(enrollmentId, submission, null));
         verify(justificationRecords, never())
                 .requestReplacement(any(), any(), any(), any(), any(), any());
     }
@@ -147,11 +147,12 @@ class ReplacementUseCasesTest {
                                         "REEMPLAZO",
                                         "status",
                                         "PENDIENTE")));
+        var submission = reason();
 
         var error =
                 assertThrows(
                         IllegalArgumentException.class,
-                        () -> useCases.submit(enrollmentId, reason(), null));
+                        () -> useCases.submit(enrollmentId, submission, null));
         assertTrue(error.getMessage().contains("pendiente"));
         verify(justificationRecords, never())
                 .requestReplacement(any(), any(), any(), any(), any(), any());
@@ -222,14 +223,8 @@ class ReplacementUseCasesTest {
     void resolve_solicitudYaResuelta_noModificaLaInscripcion() {
         actingAsChief();
         request.put("status", "APROBADA");
-
-        assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        useCases.resolve(
-                                requestId,
-                                new ReplacementUseCases.Resolution(
-                                        false, "Sin sustento", null, false)));
+        var resolution = new ReplacementUseCases.Resolution(false, "Sin sustento", null, false);
+        assertThrows(IllegalArgumentException.class, () -> useCases.resolve(requestId, resolution));
         verify(enrollments, never()).clearCancellation(any());
     }
 }

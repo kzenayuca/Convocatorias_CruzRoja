@@ -61,7 +61,7 @@ public class AttendanceController {
             @RequestParam String reason,
             @RequestParam(required = false) org.springframework.web.multipart.MultipartFile file)
             throws java.io.IOException {
-        useCases.justify(id, new Reason(reason), JustificationsController.bytes(file));
+        useCases.justify(id, new Reason(reason), JustificationsController.bytes(file).orElse(null));
     }
 
     @GetMapping("/justifications")

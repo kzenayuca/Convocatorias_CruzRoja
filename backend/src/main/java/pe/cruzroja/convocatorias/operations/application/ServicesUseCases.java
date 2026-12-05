@@ -9,11 +9,21 @@ import pe.cruzroja.convocatorias.operations.domain.*;
 import pe.cruzroja.convocatorias.shared.application.*;
 
 public class ServicesUseCases extends UseCaseSupport {
+    private static final String REASON_LABEL = "Motivo";
+    private static final String END_AT = "end_at";
+    private static final String CERRADA = "CERRADA";
+    private static final String ABIERTA = "ABIERTA";
+    private static final String STATUS = "status";
+    private static final String BORRADOR = "BORRADOR";
+    private static final String CONFIRMADA = "CONFIRMADA";
+    private static final String START_AT = "start_at";
+    private static final String VOLUNTEER_ID = "volunteer_id";
+    private static final String SERVICE_CODE = "service_code";
+
     private final CalloutRepository repository;
     private final EnrollmentRepository enrollments;
     private final ServiceMaintenance maintenance;
     private final CalloutWorkflow workflow;
-    private final MonthlyLedger ledger;
     private final ImageInspector images;
     private final EnrollmentUseCases registration;
     private final ResponsibleManagement responsibleManagement;
@@ -27,6 +37,18 @@ public class ServicesUseCases extends UseCaseSupport {
             CalloutWorkflow workflow,
             MonthlyLedger ledger,
             ImageInspector images,
+            UseCaseEnvironment environment) {
+        super(environment.context(), environment.notifications());
+        var context = environment.context();
+        var notifications = environment.notifications();
+        this.repository = repository;
+        this.enrollments = enrollments;
+        this.maintenance = maintenance;
+        this.workflow = workflow;
+        this.images = images;
+        this.registration =
+                new EnrollmentUseCases(repository, enrollments, workflow, context, notifications);
+        this.responsibleManagement =
             ExecutionContext context,
             NotificationPublisher notifications) {
         this(
@@ -110,6 +132,15 @@ public class ServicesUseCases extends UseCaseSupport {
         }
     }
 
+    public record Responsible(UUID userId) {}
+
+    public record ResponsibleChange(UUID expectedResponsibleId, UUID userId, String reason) {
+        public ResponsibleChange {
+            valid(expectedResponsibleId != null, "Indica el responsable actual.");
+            required(reason, 2000, REASON_LABEL);
+        }
+    }
+
     public record Status(String status) {
         public Status {
             required(status, 30, "Estado");
@@ -118,13 +149,13 @@ public class ServicesUseCases extends UseCaseSupport {
 
     public record Review(boolean approved, String comment) {
         public Review {
-            required(comment, 2000, "Motivo");
+            required(comment, 2000, REASON_LABEL);
         }
     }
 
     public record Reason(String reason) {
         public Reason {
-            required(reason, 2000, "Motivo");
+            required(reason, 2000, REASON_LABEL);
         }
     }
 
@@ -140,10 +171,10 @@ public class ServicesUseCases extends UseCaseSupport {
         return repository.views().stream()
                 .filter(
                         c -> {
-                            if (history != !time(c, "end_at").isAfter(now())) return false;
+                            if (history != !time(c, END_AT).isAfter(now())) return false;
                             if (workflow.canEdit(c)) return true;
                             if (history) return repository.attended(id(c, "id"), actor().id());
-                            return Set.of("ABIERTA", "CERRADA").contains(c.get("status"))
+                            return Set.of(ABIERTA, CERRADA).contains(c.get(STATUS))
                                     && workflow.compatible(c, actor().id());
                         })
                 .map(presentation::present)
@@ -157,9 +188,9 @@ public class ServicesUseCases extends UseCaseSupport {
         require(
                 workflow.canEdit(c)
                         || own
-                        || (!time(c, "end_at").isAfter(now())
+                        || (!time(c, END_AT).isAfter(now())
                                 ? repository.attended(id, actor().id())
-                                : Set.of("ABIERTA", "CERRADA").contains(c.get("status"))
+                                : Set.of(ABIERTA, CERRADA).contains(c.get(STATUS))
                                         && workflow.compatible(c, actor().id())),
                 "No tienes acceso a esta convocatoria.");
         return presentation.present(c);
@@ -198,7 +229,7 @@ public class ServicesUseCases extends UseCaseSupport {
         workflow.editPermission(c);
         r.window().validatePlanning(now());
         valid(
-                Set.of("BORRADOR", "ABIERTA", "CERRADA").contains(c.get("status"))
+                Set.of(BORRADOR, ABIERTA, CERRADA).contains(c.get(STATUS))
                         && c.get("opened_at") == null,
                 "No se edita un servicio iniciado, cancelado o finalizado.");
         var team = enrollments.applicants(id);
@@ -206,12 +237,16 @@ public class ServicesUseCases extends UseCaseSupport {
                 team.stream()
                         .anyMatch(
                                 e ->
-                                        Set.of("CONFIRMADA", "PENDIENTE_REEMPLAZO")
-                                                .contains(e.get("status")));
+                                        Set.of(CONFIRMADA, "PENDIENTE_REEMPLAZO")
+                                                .contains(e.get(STATUS)));
         if (participants)
             valid(
                     r.kind().equals(c.get("kind")),
                     "Con participantes no se cambia el tipo de convocatoria.");
+        if (!r.start().equals(time(c, START_AT)) || !r.end().equals(time(c, END_AT))) {
+            var proposed = new HashMap<>(c);
+            proposed.put(START_AT, r.start());
+            proposed.put(END_AT, r.end());
         if (!r.window().start().equals(time(c, "start_at"))
                 || !r.window().end().equals(time(c, "end_at"))) {
             var proposed = new HashMap<>(c);
@@ -219,12 +254,12 @@ public class ServicesUseCases extends UseCaseSupport {
             proposed.put("end_at", r.window().end());
             for (var e :
                     team.stream()
-                            .filter(e -> "CONFIRMADA".equals(e.get("status")))
-                            .sorted(Comparator.comparing(e -> id(e, "volunteer_id")))
+                            .filter(e -> CONFIRMADA.equals(e.get(STATUS)))
+                            .sorted(Comparator.comparing(e -> id(e, VOLUNTEER_ID)))
                             .toList()) {
-                enrollments.lockVolunteer(id(e, "volunteer_id"));
+                enrollments.lockVolunteer(id(e, VOLUNTEER_ID));
                 valid(
-                        !workflow.overlap(proposed, id(e, "volunteer_id")),
+                        !workflow.overlap(proposed, id(e, VOLUNTEER_ID)),
                         "El nuevo horario se cruza con otro servicio de un participante.");
             }
         }
@@ -237,12 +272,12 @@ public class ServicesUseCases extends UseCaseSupport {
                 workflow.fits(proposed),
                 "Los nuevos cupos no admiten al equipo inscrito o dejan sin espacio las funciones y los graduados requeridos.");
         valid(
-                r.code() == null || Objects.equals(code(r.code()), c.get("service_code")),
+                r.code() == null || Objects.equals(code(r.code()), c.get(SERVICE_CODE)),
                 "El código asignado es inmutable.");
         valid(
                 c.get("service_category") == null || r.category().equals(c.get("service_category")),
                 "La categoría del código se fija al crear la convocatoria.");
-        String storedCode = (String) c.get("service_code");
+        String storedCode = (String) c.get(SERVICE_CODE);
         if (storedCode == null && chief()) {
             var generated = reserveCode(r.category());
             storedCode = generated.value();
@@ -263,17 +298,17 @@ public class ServicesUseCases extends UseCaseSupport {
         var c = workflow.locked(id);
         workflow.editPermission(c);
         valid(
-                time(c, "start_at").isAfter(now()) && c.get("opened_at") == null,
+                time(c, START_AT).isAfter(now()) && c.get("opened_at") == null,
                 "La convocatoria ya comenzó.");
-        if (r.status().equals("ABIERTA")) {
+        if (r.status().equals(ABIERTA)) {
             valid(
-                    c.get("service_code") != null,
+                    c.get(SERVICE_CODE) != null,
                     "Jefatura debe asignar un código antes de publicar.");
             valid(
-                    text(c, "status").equals("BORRADOR") && time(c, "deadline").isAfter(now()),
+                    text(c, STATUS).equals(BORRADOR) && time(c, "deadline").isAfter(now()),
                     "Solo se publica un borrador con plazo vigente.");
-            repository.status(id, "ABIERTA");
-            c.put("status", "ABIERTA");
+            repository.status(id, ABIERTA);
+            c.put(STATUS, ABIERTA);
             workflow.synchronize(c);
             for (var user : repository.activeUsers())
                 if (workflow.compatible(c, user))
@@ -285,7 +320,7 @@ public class ServicesUseCases extends UseCaseSupport {
         } else {
             valid(
                     r.status().equals("CANCELADA")
-                            && Set.of("BORRADOR", "ABIERTA", "CERRADA").contains(c.get("status")),
+                            && Set.of(BORRADOR, ABIERTA, CERRADA).contains(c.get(STATUS)),
                     "Transición no permitida.");
             workflow.cancel(c, "Cancelación por el coordinador o jefatura.");
         }
@@ -321,32 +356,32 @@ public class ServicesUseCases extends UseCaseSupport {
         var c = workflow.locked(id(initial, "callout_id"));
         var e = enrollments.find(id, true);
         valid(
-                time(c, "start_at").isAfter(now())
-                        && Set.of("ABIERTA", "CERRADA").contains(c.get("status")),
+                time(c, START_AT).isAfter(now())
+                        && Set.of(ABIERTA, CERRADA).contains(c.get(STATUS)),
                 "El servicio no admite revisiones de inscripción.");
-        if (text(e, "status").equals("PENDIENTE_REEMPLAZO")) {
+        if (text(e, STATUS).equals("PENDIENTE_REEMPLAZO")) {
             require(chief(), "Solo Jefatura puede resolver un reemplazo.");
             if (r.approved()) {
                 var target = enrollments.find(id(e, "replacement_for"), true);
                 valid(
-                        text(target, "status").equals("CONFIRMADA")
+                        text(target, STATUS).equals(CONFIRMADA)
                                 && target.get("cancellation_requested_at") != null,
                         "La plaza original ya no está disponible para reemplazo.");
-                enrollments.lockVolunteer(id(e, "volunteer_id"));
+                enrollments.lockVolunteer(id(e, VOLUNTEER_ID));
                 valid(
-                        workflow.qualified(c, id(e, "volunteer_id"), text(e, "position"))
-                                && !workflow.overlap(c, id(e, "volunteer_id")),
+                        workflow.qualified(c, id(e, VOLUNTEER_ID), text(e, "position"))
+                                && !workflow.overlap(c, id(e, VOLUNTEER_ID)),
                         "El reemplazo ya no cumple los requisitos o tiene un cruce.");
                 valid(
                         workflow.canAdmit(
                                 c,
-                                id(e, "volunteer_id"),
+                                id(e, VOLUNTEER_ID),
                                 text(e, "position"),
-                                id(target, "volunteer_id")),
+                                id(target, VOLUNTEER_ID)),
                         "El reemplazo no conserva el mínimo de graduados o los cupos reservados.");
                 enrollments.cancelReplaced(id(target, "id"));
                 notifyUser(
-                        id(target, "volunteer_id"),
+                        id(target, VOLUNTEER_ID),
                         "INSCRIPCION",
                         "Cancelación aceptada con reemplazo. No se generará inasistencia.",
                         "/services?enrollment=" + target.get("id"));
@@ -356,14 +391,14 @@ public class ServicesUseCases extends UseCaseSupport {
                     chief(),
                     "Solo jefatura puede anular una inscripción aceptada automáticamente.");
             valid(
-                    !r.approved() && text(e, "status").equals("CONFIRMADA"),
+                    !r.approved() && text(e, STATUS).equals(CONFIRMADA),
                     "La inscripción ya está aceptada o resuelta.");
         }
         enrollments.review(id, r.approved(), r.comment(), now());
         workflow.assignResponsible(c);
         workflow.synchronize(c);
         notifyUser(
-                id(e, "volunteer_id"),
+                id(e, VOLUNTEER_ID),
                 "INSCRIPCION",
                 c.get("title")
                         + ": "

@@ -13,8 +13,9 @@ class NotificationTest {
     @Test
     void onlyTheRecipientCanMarkTheNoticeAsRead() {
         var notice = notice(false, null);
+        UUID otherRecipient = UUID.randomUUID();
         assertThrows(
-                IllegalArgumentException.class, () -> notice.readBy(UUID.randomUUID(), firstRead));
+                IllegalArgumentException.class, () -> notice.readBy(otherRecipient, firstRead));
         assertFalse(notice.read());
     }
 

@@ -18,16 +18,29 @@ public class EnrollmentEntity {
     private UUID calloutId;
     private String status;
     private String position;
+
+    @Column(name = "created_at")
     private LocalDateTime createdAt;
+
+    @Column(name = "reviewed_at")
     private LocalDateTime reviewedAt;
+
+    @Column(name = "replacement_for")
     private UUID replacementFor;
+
+    @Column(name = "assigned_by")
     private UUID assignedBy;
+
+    @Column(name = "assigned_at")
     private LocalDateTime assignedAt;
+
+    @Column(name = "requirements_accepted")
     private boolean requirementsAccepted;
 
     @Column(columnDefinition = "text")
     private String comment;
 
+    @Column(name = "cancellation_requested_at")
     private LocalDateTime cancellationRequestedAt;
 
     @Column(columnDefinition = "text")
