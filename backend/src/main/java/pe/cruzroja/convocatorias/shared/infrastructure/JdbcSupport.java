@@ -29,13 +29,13 @@ public abstract class JdbcSupport {
 
     private Map<String, Object> normalize(Map<String, Object> row) {
         var result = new LinkedHashMap<String, Object>();
-        row.forEach(
-                (k, v) ->
-                        result.put(
-                                k,
-                                v instanceof java.sql.Timestamp t
-                                        ? t.toLocalDateTime()
-                                        : v instanceof java.sql.Date d ? d.toLocalDate() : v));
+        row.forEach((key, value) -> result.put(key, normalizeValue(value)));
         return result;
+    }
+
+    private Object normalizeValue(Object value) {
+        if (value instanceof java.sql.Timestamp timestamp) return timestamp.toLocalDateTime();
+        if (value instanceof java.sql.Date date) return date.toLocalDate();
+        return value;
     }
 }

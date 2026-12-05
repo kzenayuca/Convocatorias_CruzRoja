@@ -6,20 +6,14 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** Identity and transitions of a commitment. Admission capacity belongs to Callout. */
-public final class Enrollment {
-    private final UUID id;
-    private final UUID volunteerId;
-    private final UUID calloutId;
-    private final EnrollmentStatus status;
-    private final Position position;
-
-    public Enrollment(
-            UUID id, UUID volunteerId, UUID calloutId, EnrollmentStatus status, Position position) {
-        this.id = Objects.requireNonNull(id);
-        this.volunteerId = Objects.requireNonNull(volunteerId);
-        this.calloutId = Objects.requireNonNull(calloutId);
-        this.status = Objects.requireNonNull(status);
-        this.position = Objects.requireNonNull(position);
+public record Enrollment(
+        UUID id, UUID volunteerId, UUID calloutId, EnrollmentStatus status, Position position) {
+    public Enrollment {
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(volunteerId);
+        Objects.requireNonNull(calloutId);
+        Objects.requireNonNull(status);
+        Objects.requireNonNull(position);
     }
 
     public static Enrollment accept(UUID id, UUID volunteer, UUID callout, Position position) {
@@ -56,26 +50,6 @@ public final class Enrollment {
 
     private Enrollment withStatus(EnrollmentStatus next) {
         return new Enrollment(id, volunteerId, calloutId, next, position);
-    }
-
-    public UUID id() {
-        return id;
-    }
-
-    public UUID volunteerId() {
-        return volunteerId;
-    }
-
-    public UUID calloutId() {
-        return calloutId;
-    }
-
-    public EnrollmentStatus status() {
-        return status;
-    }
-
-    public Position position() {
-        return position;
     }
 
     @Override

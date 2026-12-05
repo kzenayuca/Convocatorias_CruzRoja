@@ -10,6 +10,37 @@ import pe.cruzroja.convocatorias.shared.web.PdfDocument;
 
 class PdfDocumentTest {
     @Test
+    void unsupportedCharactersAndMissingLinesDoNotBreakTheDownload() throws Exception {
+        var response =
+                PdfDocument.download(
+                        "caracteres.pdf", "Información", Arrays.asList(null, "", "Niño\t漢字"));
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        try (var pdf = Loader.loadPDF(response.getBody())) {
+            assertEquals(1, pdf.getNumberOfPages());
+            String text = new PDFTextStripper().getText(pdf);
+            assertTrue(text.contains("Información"));
+            assertTrue(text.contains("Niño ??"));
+        }
+    }
+
+    @Test
+    void paginationRetainsTheLastLineAtThePageBoundary() throws Exception {
+        var lines = new ArrayList<>(Collections.nCopies(37, "Detalle"));
+        var onePage = PdfDocument.download("una.pdf", "Título", lines);
+        try (var pdf = Loader.loadPDF(onePage.getBody())) {
+            assertEquals(1, pdf.getNumberOfPages());
+        }
+        lines.add("Última línea");
+        var twoPages = PdfDocument.download("dos.pdf", "Título", lines);
+        try (var pdf = Loader.loadPDF(twoPages.getBody())) {
+            assertEquals(2, pdf.getNumberOfPages());
+            var stripper = new PDFTextStripper();
+            stripper.setStartPage(2);
+            assertTrue(stripper.getText(pdf).contains("Última línea"));
+        }
+    }
+
+    @Test
     void downloadIsAReadableMultiPagePdfNotAPrintDialog() throws Exception {
         var lines = new ArrayList<String>();
         for (int i = 0; i < 140; i++)

@@ -14,8 +14,8 @@ class BinaryValueTest {
         assertEquals(first.toString(), same.toString());
         assertNotEquals(first, new EvidenceFile(new byte[] {2, 1}, "image/png"));
         assertNotEquals(first, new EvidenceFile(new byte[] {1, 2}, "image/jpeg"));
-        assertNotEquals(first, null);
-        assertNotEquals(first, "other");
+        assertNotEquals(null, first);
+        assertNotEquals("other", first);
     }
 
     @Test
@@ -27,7 +27,7 @@ class BinaryValueTest {
         assertEquals(first.toString(), same.toString());
         assertNotEquals(first, new CalloutRepository.TeamPhoto(new byte[] {2, 1}, "image/png"));
         assertNotEquals(first, new CalloutRepository.TeamPhoto(new byte[] {1, 2}, "image/jpeg"));
-        assertNotEquals(first, null);
+        assertNotEquals(null, first);
     }
 
     @Test

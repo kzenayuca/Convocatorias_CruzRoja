@@ -66,12 +66,14 @@ class AggregatesTest {
     @Test
     void enrollmentRequiresAcceptedRequirementsAndAnOpenPeriod() {
         var c = callout(List.of(), null);
+        var beforeDeadline = start.minusDays(2);
+        var afterDeadline = start.minusHours(1);
         assertThrows(
                 IllegalArgumentException.class,
-                () -> c.requireEnrollment(false, false, false, start.minusDays(2)));
+                () -> c.requireEnrollment(false, false, false, beforeDeadline));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> c.requireEnrollment(true, true, false, start.minusHours(1)));
+                () -> c.requireEnrollment(true, true, false, afterDeadline));
         assertDoesNotThrow(() -> c.requireEnrollment(true, false, true, start.minusHours(1)));
     }
 
@@ -88,11 +90,9 @@ class AggregatesTest {
         var a = new ServiceWindow(start, start.plusHours(3), start);
         assertFalse(a.overlaps(new ServiceWindow(start.plusHours(3), start.plusHours(4), start)));
         assertTrue(a.overlaps(new ServiceWindow(start.plusHours(2), start.plusHours(4), start)));
-        assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        new ServiceWindow(start, start.plusHours(49), start)
-                                .validatePlanning(start.minusDays(1)));
+        var tooLong = new ServiceWindow(start, start.plusHours(49), start);
+        var plannedAt = start.minusDays(1);
+        assertThrows(IllegalArgumentException.class, () -> tooLong.validatePlanning(plannedAt));
         assertDoesNotThrow(
                 () ->
                         new ServiceWindow(
@@ -119,9 +119,11 @@ class AggregatesTest {
                 a.confirm(
                         start.plusMinutes(20), start.plusHours(3), null, false, start.plusDays(1)),
                 .0001);
+        var end = start.plusHours(3);
+        var confirmedAt = start.plusDays(1);
         assertThrows(
                 IllegalArgumentException.class,
-                () -> a.confirm(start, start.plusHours(3), 8.0, false, start.plusDays(1)));
+                () -> a.confirm(start, end, 8.0, false, confirmedAt));
         assertEquals(
                 0,
                 new Attendance(first, a.service(), "AUSENTE", null, 2, true, false)
@@ -155,32 +157,26 @@ class AggregatesTest {
 
     @Test
     void materialRequestCannotReceiveOrReturnMoreThanAllowed() {
+        var unreceived = new MaterialRequest(first, 3, 0, false, false);
+        var returned = new MaterialRequest(first, 3, 2, true, true);
         assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        new MaterialRequest(first, 3, 0, false, false)
-                                .requireHandover("RECEPCION", 4));
+                IllegalArgumentException.class, () -> unreceived.requireHandover("RECEPCION", 4));
         assertDoesNotThrow(
                 () ->
                         new MaterialRequest(first, 3, 2, true, false)
                                 .requireHandover("DEVOLUCION", 1));
         assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        new MaterialRequest(first, 3, 2, true, true)
-                                .requireHandover("DEVOLUCION", 1));
+                IllegalArgumentException.class, () -> returned.requireHandover("DEVOLUCION", 1));
     }
 
     @Test
     void volunteerAggregateProtectsAdministrationAndTargetsStayPositive() {
+        var volunteer = new Volunteer(first, "VOLUNTARIO", "ACTIVO", true, false, false);
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new Volunteer(first, "RECLUTADOR", "ACTIVO", true, true, true));
         assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        new Volunteer(first, "VOLUNTARIO", "ACTIVO", true, false, false)
-                                .protectOwnAdministration(first));
+                IllegalArgumentException.class, () -> volunteer.protectOwnAdministration(first));
         assertDoesNotThrow(() -> new HourTargets(new BigDecimal("120"), new BigDecimal("200")));
         assertThrows(
                 IllegalArgumentException.class,
@@ -189,7 +185,6 @@ class AggregatesTest {
 
     @Test
     void calloutCannotAdmitMemberWhenInclusiveTotalIsFull() {
-        var start = LocalDateTime.of(2030, 1, 10, 8, 0);
         var members =
                 List.of(
                         new Callout.Member(UUID.randomUUID(), "SOCORRISTA", false),
@@ -210,8 +205,9 @@ class AggregatesTest {
 
     @Test
     void volunteerRejectsServiceFunctionAsAccountRole() {
+        UUID volunteerId = UUID.randomUUID();
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new Volunteer(UUID.randomUUID(), "RESPONSABLE", "ACTIVO", true, true, true));
+                () -> new Volunteer(volunteerId, "RESPONSABLE", "ACTIVO", true, true, true));
     }
 }

@@ -55,20 +55,20 @@ class JustificationDeadlineTest {
                                         tardy ? "TARDANZA" : "AUSENCIA"));
                 var useCase =
                         new AttendanceUseCases(
-                                records,
-                                mock(AttendanceReviewRepository.class),
-                                justifications,
-                                mock(MonthlyReportRepository.class),
-                                mock(AttendanceDirectoryRepository.class),
-                                mock(EnrollmentRepository.class),
-                                mock(CalloutRepository.class),
+                                new AttendanceUseCases.Repositories(
+                                        records,
+                                        mock(AttendanceReviewRepository.class),
+                                        justifications,
+                                        mock(MonthlyReportRepository.class),
+                                        mock(AttendanceDirectoryRepository.class),
+                                        mock(EnrollmentRepository.class),
+                                        mock(CalloutRepository.class)),
                                 workflow,
                                 mock(ServiceMaintenance.class),
                                 mock(MonthlyLedger.class),
                                 mock(GraduationSettings.class),
                                 mock(ImageInspector.class),
-                                context,
-                                notifications);
+                                new UseCaseEnvironment(context, notifications));
                 var reason = new AttendanceUseCases.Reason("Motivo presentado a tiempo");
                 if (expired) {
                     assertThrows(

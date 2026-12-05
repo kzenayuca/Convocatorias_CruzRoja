@@ -80,20 +80,20 @@ class AttendanceUseCasesTest {
 
         useCases =
                 new AttendanceUseCases(
-                        attendanceRecords,
-                        attendanceReviews,
-                        mock(JustificationRepository.class),
-                        mock(MonthlyReportRepository.class),
-                        userDirectory,
-                        enrollments,
-                        mock(CalloutRepository.class),
+                        new AttendanceUseCases.Repositories(
+                                attendanceRecords,
+                                attendanceReviews,
+                                mock(JustificationRepository.class),
+                                mock(MonthlyReportRepository.class),
+                                userDirectory,
+                                enrollments,
+                                mock(CalloutRepository.class)),
                         workflow,
                         mock(ServiceMaintenance.class),
                         mock(MonthlyLedger.class),
                         mock(GraduationSettings.class),
                         mock(ImageInspector.class),
-                        context,
-                        notifications);
+                        new UseCaseEnvironment(context, notifications));
     }
 
     private AttendanceUseCases.Mark entrada() {
@@ -109,19 +109,19 @@ class AttendanceUseCasesTest {
     @Test
     void mark_inscripcionDeOtroVoluntario_lanzaAccessDeniedSinMarcar() {
         enrollment.put("volunteer_id", UUID.randomUUID());
-
-        assertThrows(AccessDenied.class, () -> useCases.mark(enrollmentId, entrada()));
+        var request = entrada();
+        assertThrows(AccessDenied.class, () -> useCases.mark(enrollmentId, request));
         verify(attendanceRecords, never()).mark(any(), any(), any());
     }
 
     @Test
     void mark_inscripcionNoConfirmada_rechazaLaMarcacion() {
         enrollment.put("status", "PENDIENTE");
+        var request = entrada();
 
         var error =
                 assertThrows(
-                        IllegalArgumentException.class,
-                        () -> useCases.mark(enrollmentId, entrada()));
+                        IllegalArgumentException.class, () -> useCases.mark(enrollmentId, request));
         assertTrue(error.getMessage().contains("inscripción confirmada"));
         verify(attendanceRecords, never()).mark(any(), any(), any());
     }
@@ -129,22 +129,22 @@ class AttendanceUseCasesTest {
     @Test
     void mark_servicioSinAbrir_rechazaLaMarcacion() {
         callout.remove("opened_at");
+        var request = entrada();
 
         var error =
                 assertThrows(
-                        IllegalArgumentException.class,
-                        () -> useCases.mark(enrollmentId, entrada()));
+                        IllegalArgumentException.class, () -> useCases.mark(enrollmentId, request));
         assertTrue(error.getMessage().contains("abrir el servicio"));
     }
 
     @Test
     void mark_fueraDeLaVentanaDelServicio_rechazaLaMarcacion() {
         when(context.now()).thenReturn(NOW.plusHours(6));
+        var request = entrada();
 
         var error =
                 assertThrows(
-                        IllegalArgumentException.class,
-                        () -> useCases.mark(enrollmentId, entrada()));
+                        IllegalArgumentException.class, () -> useCases.mark(enrollmentId, request));
         assertTrue(error.getMessage().contains("fuera de la ventana"));
     }
 
@@ -169,30 +169,29 @@ class AttendanceUseCasesTest {
     @Test
     void mark_entradaRepetida_rechazaLaMarcacion() {
         attendance.put("check_in", NOW.minusMinutes(5));
+        var request = entrada();
 
         var error =
                 assertThrows(
-                        IllegalArgumentException.class,
-                        () -> useCases.mark(enrollmentId, entrada()));
+                        IllegalArgumentException.class, () -> useCases.mark(enrollmentId, request));
         assertTrue(error.getMessage().contains("Ya registraste"));
         verify(attendanceRecords, never()).mark(any(), any(), any());
     }
 
     @Test
     void mark_salidaSinEntrada_rechazaLaMarcacion() {
+        var request = salida();
         var error =
                 assertThrows(
-                        IllegalArgumentException.class,
-                        () -> useCases.mark(enrollmentId, salida()));
+                        IllegalArgumentException.class, () -> useCases.mark(enrollmentId, request));
         assertTrue(error.getMessage().contains("Registra primero tu entrada"));
         verify(attendanceRecords, never()).mark(any(), any(), any());
     }
 
     @Test
     void mark_accionDesconocida_rechazaLaMarcacion() {
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> useCases.mark(enrollmentId, new AttendanceUseCases.Mark("DESCANSO")));
+        var request = new AttendanceUseCases.Mark("DESCANSO");
+        assertThrows(IllegalArgumentException.class, () -> useCases.mark(enrollmentId, request));
         verify(attendanceRecords, never()).mark(any(), any(), any());
     }
 
@@ -216,14 +215,12 @@ class AttendanceUseCasesTest {
     void correction_conRevisionPendiente_noCreaOtraSolicitud() {
         when(attendanceReviews.reviews(attendanceId))
                 .thenReturn(List.of(Map.of("status", "PENDIENTE")));
+        var request = new AttendanceUseCases.Reason("Olvidé marcar");
 
         var error =
                 assertThrows(
                         IllegalArgumentException.class,
-                        () ->
-                                useCases.correction(
-                                        enrollmentId,
-                                        new AttendanceUseCases.Reason("Olvidé marcar")));
+                        () -> useCases.correction(enrollmentId, request));
         assertTrue(error.getMessage().contains("pendiente"));
         verify(attendanceReviews, never()).createReview(any(), any(), any(), any(), any());
     }
@@ -231,12 +228,10 @@ class AttendanceUseCasesTest {
     @Test
     void correction_servicioNoIniciado_rechazaLaSolicitud() {
         callout.put("start_at", NOW.plusHours(1));
+        var request = new AttendanceUseCases.Reason("Olvidé marcar");
 
         assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        useCases.correction(
-                                enrollmentId, new AttendanceUseCases.Reason("Olvidé marcar")));
+                IllegalArgumentException.class, () -> useCases.correction(enrollmentId, request));
         verify(attendanceRecords, never()).correction(any(), any(), any(), any(), any());
     }
 
@@ -267,12 +262,10 @@ class AttendanceUseCasesTest {
     @Test
     void rejectReview_intentoDeAprobar_seRechaza() {
         UUID reviewId = givenPendingReview();
+        var request = new AttendanceUseCases.Resolution(true, "Correcto");
 
         assertThrows(
-                IllegalArgumentException.class,
-                () ->
-                        useCases.rejectReview(
-                                reviewId, new AttendanceUseCases.Resolution(true, "Correcto")));
+                IllegalArgumentException.class, () -> useCases.rejectReview(reviewId, request));
         verify(attendanceReviews, never()).resolveReview(any());
     }
 

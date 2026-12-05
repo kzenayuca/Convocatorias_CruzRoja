@@ -57,8 +57,8 @@ class ServiceRulesTest {
 
     @Test
     void hoursAreCalculatedWithoutDeductingBreaks() {
-        var start = LocalDateTime.of(2026, 11, 14, 8, 0);
-        assertEquals(6, ServiceRules.hours(start, start.plusHours(6)));
+        var serviceStart = LocalDateTime.of(2026, 11, 14, 8, 0);
+        assertEquals(6, ServiceRules.hours(serviceStart, serviceStart.plusHours(6)));
     }
 
     @Test
