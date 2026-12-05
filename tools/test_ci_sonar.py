@@ -68,16 +68,61 @@ class SonarEvidenceTest(unittest.TestCase):
             path.write_text("# Comment\n\nkey=value=extra\n", encoding="utf-8")
             self.assertEqual({"key": "value=extra"}, ci_sonar.properties(path))
 
-    def test_versioned_config_is_backend_only_and_has_no_token(self):
+    def test_versioned_config_covers_backend_and_frontend_without_tokens(self):
         config = ci_sonar.properties(Path(__file__).resolve().parents[1] / "sonar-project.properties")
         self.assertNotIn("sonar.token", config)
         self.assertNotIn("sonar.login", config)
-        self.assertEqual("backend/src/main/java", config["sonar.sources"])
-        self.assertEqual("backend/src/test/java", config["sonar.tests"])
+        self.assertEqual(
+            ["backend/src/main/java", "frontend/src"], config["sonar.sources"].split(","),
+        )
+        self.assertEqual(
+            ["backend/src/test/java", "frontend/src"], config["sonar.tests"].split(","),
+        )
+        self.assertEqual(
+            ["backend/src/test/java/**", "frontend/src/**/*.test.ts",
+             "frontend/src/**/*.test.tsx", "frontend/src/test/**"],
+            config["sonar.test.inclusions"].split(","),
+        )
+        self.assertEqual(
+            "frontend/coverage/lcov.info", config["sonar.javascript.lcov.reportPaths"],
+        )
+        self.assertEqual(
+            "frontend/tsconfig.sonar.json", config["sonar.typescript.tsconfigPaths"],
+        )
+        self.assertEqual(
+            ["**/node_modules/**", "**/dist/**", "**/coverage/**"],
+            config["sonar.exclusions"].split(","),
+        )
         self.assertEqual("true", config["sonar.qualitygate.wait"])
         for key in ("sonar.sources", "sonar.tests", "sonar.java.binaries",
-                    "sonar.java.test.binaries", "sonar.coverage.jacoco.xmlReportPaths"):
-            self.assertFalse(Path(config[key]).is_absolute())
+                     "sonar.java.test.binaries", "sonar.coverage.jacoco.xmlReportPaths",
+                     "sonar.javascript.lcov.reportPaths", "sonar.typescript.tsconfigPaths"):
+            for path in config[key].split(","):
+                self.assertFalse(Path(path).is_absolute())
+
+    def test_jenkins_generates_frontend_coverage_and_publishes_reports_and_build(self):
+        text = (Path(__file__).resolve().parents[1] / "Jenkinsfile").read_text()
+        for marker in (
+            "npm('ci --include=dev", "@vitest/coverage-v8@4.1.12",
+            "npm('run check')", "npm('run test -- --coverage", "npm('run build')",
+            "--coverage.reporter=lcov", "--coverage.include=\"src/**/*.{ts,tsx}\"",
+            "--coverage.exclude=\"src/**/*.test.{ts,tsx}\"",
+            "--coverage.exclude=\"src/test/**\"",
+            "--reporter=junit", "--outputFile=coverage/junit.xml",
+            "junit testResults: 'frontend/coverage/junit.xml'",
+            "fileExists('frontend/coverage/lcov.info')",
+            "archiveArtifacts artifacts: 'frontend/dist/**'",
+            "'backend/target', 'frontend/dist', 'frontend/coverage'",
+            "frontend/coverage/**",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, text)
+        package = json.loads(
+            (Path(__file__).resolve().parents[1] / "frontend/package.json").read_text(),
+        )
+        self.assertIn(
+            "@vitest/coverage-v8@" + package["devDependencies"]["vitest"], text,
+        )
 
     def test_exports_all_pages(self):
         client = Mock()
