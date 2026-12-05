@@ -115,9 +115,7 @@ class TransactionBoundaryTest {
                                                 mock(MonthlyLedger.class),
                                                 mock(ImageInspector.class)),
                                         new UseCaseConfiguration.ServiceRuntime(
-                                                context,
-                                                mock(NotificationPublisher.class),
-                                                tx)));
+                                                context, mock(NotificationPublisher.class), tx)));
         var start = LocalDateTime.of(2030, 1, 5, 8, 0);
         var command =
                 new ServicesUseCases.Callout(
