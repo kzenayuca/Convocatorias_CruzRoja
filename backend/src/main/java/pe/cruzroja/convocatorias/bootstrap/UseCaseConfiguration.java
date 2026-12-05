@@ -48,6 +48,35 @@ public class UseCaseConfiguration {
     }
 
     @Bean
+    ResponsibleManagement responsibleManagement(
+            CalloutRepository r,
+            EnrollmentRepository e,
+            CalloutWorkflow w,
+            MonthlyLedger l,
+            ExecutionContext c,
+            NotificationPublisher n) {
+        return new ResponsibleManagement(r, e, w, l, c, n);
+    }
+
+    @Bean
+    CalloutPresentation calloutPresentation(
+            CalloutRepository r, EnrollmentRepository e, CalloutWorkflow w, ExecutionContext c) {
+        return new CalloutPresentation(r, e, w, c);
+    }
+
+    @Bean
+    CalloutDocuments calloutDocuments(
+            CalloutRepository r,
+            ServiceMaintenance m,
+            CalloutPresentation p,
+            CalloutWorkflow w,
+            EnrollmentRepository e,
+            ExecutionContext c,
+            NotificationPublisher n) {
+        return new CalloutDocuments(r, m, p, w, e, c, n);
+    }
+
+    @Bean
     ReplacementUseCases replacements(
             JustificationRepository j,
             AttendanceDirectoryRepository d,
@@ -86,11 +115,28 @@ public class UseCaseConfiguration {
             CalloutWorkflow w,
             MonthlyLedger l,
             ImageInspector i,
+            EnrollmentUseCases registration,
+            ResponsibleManagement responsibleManagement,
+            CalloutPresentation presentation,
+            CalloutDocuments documents,
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
         return transactional(
                 new ServicesUseCases(r, e, m, w, l, i, new UseCaseEnvironment(c, n)),
+                new ServicesUseCases(
+                        r,
+                        e,
+                        m,
+                        w,
+                        l,
+                        i,
+                        registration,
+                        responsibleManagement,
+                        presentation,
+                        documents,
+                        c,
+                        n),
                 tx,
                 "create",
                 "edit",
@@ -103,6 +149,33 @@ public class UseCaseConfiguration {
                 "photo",
                 "responsible",
                 "changeResponsible");
+    }
+
+    ServicesUseCases services(
+            CalloutRepository r,
+            EnrollmentRepository e,
+            ServiceMaintenance m,
+            CalloutWorkflow w,
+            MonthlyLedger l,
+            ImageInspector i,
+            ExecutionContext c,
+            NotificationPublisher n,
+            PlatformTransactionManager tx) {
+        var presentation = new CalloutPresentation(r, e, w, c);
+        return services(
+                r,
+                e,
+                m,
+                w,
+                l,
+                i,
+                new EnrollmentUseCases(r, e, w, c, n),
+                new ResponsibleManagement(r, e, w, l, c, n),
+                presentation,
+                new CalloutDocuments(r, m, presentation, w, e, c, n),
+                c,
+                n,
+                tx);
     }
 
     @Bean
