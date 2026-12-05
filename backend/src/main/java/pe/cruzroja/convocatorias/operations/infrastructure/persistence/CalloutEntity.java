@@ -13,41 +13,86 @@ import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
 @Table(name = "callouts")
 public class CalloutEntity {
     @Id private UUID id;
+
+    @Column(name = "title")
     private String title;
 
     @Column(columnDefinition = "text")
     private String description;
 
+    @Column(name = "start_at")
     private LocalDateTime startAt;
+
+    @Column(name = "end_at")
     private LocalDateTime endAt;
+
+    @Column(name = "deadline")
     private LocalDateTime deadline;
+
+    @Column(name = "location")
     private String location;
 
     @Column(columnDefinition = "text")
     private String requirements;
 
+    @Column(name = "minimum_level")
     private String minimumLevel;
+
+    @Column(name = "capacity")
     private int capacity;
+
+    @Column(name = "minimum_participants")
     private int minimumParticipants;
+
+    @Column(name = "status")
     private String status;
+
+    @Column(name = "kind")
     private String kind;
+
+    @Column(name = "area")
     private String area;
+
+    @Column(name = "contact")
     private String contact;
+
+    @Column(name = "created_by")
     private UUID createdBy;
+
+    @Column(name = "responsible_id")
     private UUID responsibleId;
+
+    @Column(name = "opened_at")
     private LocalDateTime openedAt;
+
+    @Column(name = "closed_at")
     private LocalDateTime closedAt;
 
     @Column(columnDefinition = "text")
     private String observations;
 
+    @Column(name = "service_code")
     private String serviceCode;
+
+    @Column(name = "service_type")
     private String serviceType;
+
+    @Column(name = "socorrista_slots")
     private int socorristaSlots;
+
+    @Column(name = "radio_slots")
     private int radioSlots;
+
+    @Column(name = "pilot_slots")
     private int pilotSlots;
+
+    @Column(name = "graduate_slots")
     private int graduateSlots;
+
+    @Column(name = "trainee_slots")
     private int traineeSlots;
+
+    @Column(name = "total_volunteers")
     private int totalVolunteers;
 
     protected CalloutEntity() {}
