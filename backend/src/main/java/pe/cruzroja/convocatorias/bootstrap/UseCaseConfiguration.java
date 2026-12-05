@@ -142,15 +142,31 @@ public class UseCaseConfiguration {
                 "changeResponsible");
     }
 
-    ServicesUseCases services(
-            CalloutRepository r,
-            EnrollmentRepository e,
-            CalloutWorkflow w,
-            MonthlyLedger l,
-            ImageInspector i,
-            ExecutionContext c,
-            NotificationPublisher n,
-            PlatformTransactionManager tx) {
+    record ServiceRepositories(
+            CalloutRepository callouts,
+            EnrollmentRepository enrollments,
+            CalloutWorkflow workflow,
+            MonthlyLedger ledger,
+            ImageInspector imageInspector) {}
+
+    record ServiceRuntime(
+            ExecutionContext context,
+            NotificationPublisher notifications,
+            PlatformTransactionManager transactions) {}
+
+    record ServiceDependencies(ServiceRepositories repositories, ServiceRuntime runtime) {}
+
+    ServicesUseCases services(ServiceDependencies dependencies) {
+        var repositories = dependencies.repositories();
+        var runtime = dependencies.runtime();
+        var r = repositories.callouts();
+        var e = repositories.enrollments();
+        var w = repositories.workflow();
+        var l = repositories.ledger();
+        var i = repositories.imageInspector();
+        var c = runtime.context();
+        var n = runtime.notifications();
+        var tx = runtime.transactions();
         var presentation = new CalloutPresentation(r, e, w, c);
         return services(
                 r,

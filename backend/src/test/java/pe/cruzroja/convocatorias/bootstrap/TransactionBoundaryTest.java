@@ -66,14 +66,15 @@ class TransactionBoundaryTest {
         var configuration = new UseCaseConfiguration();
         var services =
                 configuration.services(
-                        mock(CalloutRepository.class),
-                        enrollments,
-                        workflow,
-                        ledger,
-                        mock(ImageInspector.class),
-                        context,
-                        notifications,
-                        tx);
+                        new UseCaseConfiguration.ServiceDependencies(
+                                new UseCaseConfiguration.ServiceRepositories(
+                                        mock(CalloutRepository.class),
+                                        enrollments,
+                                        workflow,
+                                        ledger,
+                                        mock(ImageInspector.class)),
+                                new UseCaseConfiguration.ServiceRuntime(
+                                        context, notifications, tx)));
         var maintenance =
                 configuration.maintenance(
                         maintenanceRepository, workflow, ledger, context, notifications, tx);
@@ -106,14 +107,17 @@ class TransactionBoundaryTest {
         var service =
                 new UseCaseConfiguration()
                         .services(
-                                repository,
-                                mock(EnrollmentRepository.class),
-                                mock(CalloutWorkflow.class),
-                                mock(MonthlyLedger.class),
-                                mock(ImageInspector.class),
-                                context,
-                                mock(NotificationPublisher.class),
-                                tx);
+                                new UseCaseConfiguration.ServiceDependencies(
+                                        new UseCaseConfiguration.ServiceRepositories(
+                                                repository,
+                                                mock(EnrollmentRepository.class),
+                                                mock(CalloutWorkflow.class),
+                                                mock(MonthlyLedger.class),
+                                                mock(ImageInspector.class)),
+                                        new UseCaseConfiguration.ServiceRuntime(
+                                                context,
+                                                mock(NotificationPublisher.class),
+                                                tx)));
         var start = LocalDateTime.of(2030, 1, 5, 8, 0);
         var command =
                 new ServicesUseCases.Callout(
