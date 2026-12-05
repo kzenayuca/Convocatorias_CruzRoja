@@ -1112,7 +1112,6 @@ class WorkflowTest {
         var id = service(start, end);
         var e = fixtureEnrollment(id, volunteer);
         var missing = fixtureEnrollment(id, lucia);
-        var user = new Client().login("voluntario@demo.pe");
         maintenance.runMaintenance();
         db.update(
                 "UPDATE attendance_records SET check_in=?,check_out=?,status='PENDIENTE_REVISION' WHERE enrollment_id=?",
