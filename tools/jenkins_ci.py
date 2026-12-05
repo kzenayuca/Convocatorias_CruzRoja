@@ -11,7 +11,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from ci_sonar import Sonar, properties, wait_for_server
+from ci_sonar import Sonar, properties, verify_coverage_inputs, wait_for_server
 
 
 OWNER_LABEL = "pe.cruzroja.ci.owner"
@@ -85,6 +85,7 @@ def db_stop():
 
 
 def sonar_check():
+    verify_coverage_inputs()
     client = Sonar(os.environ["SONAR_HOST_URL"], token=os.environ["SONAR_TOKEN"])
     wait_for_server(client)
     project = properties("sonar-project.properties")["sonar.projectKey"]

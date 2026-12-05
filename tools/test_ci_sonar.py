@@ -124,6 +124,47 @@ class SonarEvidenceTest(unittest.TestCase):
             "@vitest/coverage-v8@" + package["devDependencies"]["vitest"], text,
         )
 
+    def test_actions_sonar_waits_for_both_jobs_and_downloads_both_reports(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        sonar = workflow.split("\n  sonar:", 1)[1].split("\n  frontend:", 1)[0]
+        for marker in (
+            "needs: [backend, frontend]", "name: backend-sonar-input",
+            "path: backend/target", "name: frontend-sonar-input",
+            "path: frontend/coverage", "name: fullstack-sonarqube",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, sonar)
+        frontend = workflow.split("\n  frontend:", 1)[1].split("\n  funcionales:", 1)[0]
+        for marker in (
+            "@vitest/coverage-v8@4.1.12", "--coverage.reporter=lcov",
+            "--coverage.include=\"src/**/*.{ts,tsx}\"", "--reporter=junit",
+            "name: frontend-sonar-input", "path: frontend/coverage/lcov.info",
+            "if-no-files-found: error", "npm run check", "npm run build",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, frontend)
+
+    def test_fullstack_scan_rejects_missing_or_empty_frontend_coverage(self):
+        with tempfile.TemporaryDirectory() as directory:
+            backend = Path(directory) / "jacoco.xml"
+            frontend = Path(directory) / "lcov.info"
+            backend.write_text("<report/>")
+            config = {
+                "sonar.coverage.jacoco.xmlReportPaths": str(backend),
+                "sonar.javascript.lcov.reportPaths": str(frontend),
+            }
+            with patch.object(ci_sonar, "properties", return_value=config):
+                with self.assertRaisesRegex(ValueError, "LCOV del frontend"):
+                    ci_sonar.verify_coverage_inputs()
+                frontend.touch()
+                with self.assertRaisesRegex(ValueError, "LCOV del frontend"):
+                    ci_sonar.verify_coverage_inputs()
+                frontend.write_text("SF:src/api.ts\nend_of_record\n")
+                ci_sonar.verify_coverage_inputs()
+                backend.unlink()
+                with self.assertRaisesRegex(ValueError, "JaCoCo del backend"):
+                    ci_sonar.verify_coverage_inputs()
+
     def test_exports_all_pages(self):
         client = Mock()
         client.request.side_effect = [

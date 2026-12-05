@@ -78,6 +78,19 @@ def temporary_password():
     return secrets.token_urlsafe(32) + "Aa1!"
 
 
+def verify_coverage_inputs():
+    """A full-stack scan must not silently run with only one coverage report."""
+    config = properties("sonar-project.properties")
+    for key, label in (
+        ("sonar.coverage.jacoco.xmlReportPaths", "JaCoCo del backend"),
+        ("sonar.javascript.lcov.reportPaths", "LCOV del frontend"),
+    ):
+        for value in config[key].split(","):
+            path = Path(value.strip())
+            if not path.is_file() or path.stat().st_size == 0:
+                raise ValueError(f"Falta cobertura {label}: {path}")
+
+
 def prepare():
     """Only for a NEW, disposable CI server; never run against a personal server."""
     if os.environ.get("GITHUB_ACTIONS") != "true":
@@ -90,6 +103,7 @@ def prepare():
             raise ValueError(f"Falta entrada del job backend: {path}")
     if not list(Path("backend/target/sonar-libraries").glob("*.jar")):
         raise ValueError("Faltan dependencias Java para Scanner CLI.")
+    verify_coverage_inputs()
     client = Sonar(os.environ["SONAR_HOST_URL"], password="admin")
     status = wait_for_server(client)
     save("server.json", status)
@@ -206,7 +220,7 @@ def collect():
     })
     status = gate["projectStatus"]
     lines = [
-        "# Backend: SonarQube " + ("temporal" if context["ephemeral"] else "en Jenkins"),
+        "# Backend y frontend: SonarQube " + ("temporal" if context["ephemeral"] else "en Jenkins"),
         "",
         f"- Commit: `{context['commit']}`",
         f"- Ejecucion: {context['run']}",
@@ -237,7 +251,7 @@ def collect():
     print(summary)
     verify_gate(processing, gate)
     if not any(item["metric"] == "coverage" for item in measures["component"]["measures"]):
-        raise ValueError("No hay cobertura en Sonar: revisar importacion JaCoCo.")
+        raise ValueError("No hay cobertura en Sonar: revisar importacion JaCoCo y LCOV.")
     if os.environ.get("SCANNER_OUTCOME") != "success":
         raise ValueError("El scanner fallo, aunque se haya podido recuperar el Gate.")
 
