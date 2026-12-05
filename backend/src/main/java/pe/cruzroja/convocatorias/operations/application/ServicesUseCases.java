@@ -38,66 +38,65 @@ public class ServicesUseCases extends UseCaseSupport {
             MonthlyLedger ledger,
             ImageInspector images,
             UseCaseEnvironment environment) {
-        super(environment.context(), environment.notifications());
-        var context = environment.context();
-        var notifications = environment.notifications();
-        this.repository = repository;
-        this.enrollments = enrollments;
-        this.maintenance = maintenance;
-        this.workflow = workflow;
-        this.images = images;
-        this.registration =
-                new EnrollmentUseCases(repository, enrollments, workflow, context, notifications);
-        this.responsibleManagement =
-            ExecutionContext context,
-            NotificationPublisher notifications) {
         this(
                 repository,
                 enrollments,
                 maintenance,
                 workflow,
-                ledger,
                 images,
-                new EnrollmentUseCases(repository, enrollments, workflow, context, notifications),
-                new ResponsibleManagement(
-                        repository, enrollments, workflow, ledger, context, notifications),
-                new CalloutPresentation(repository, enrollments, workflow, context),
-                new CalloutDocuments(
-                        repository,
-                        maintenance,
-                        new CalloutPresentation(repository, enrollments, workflow, context),
-                        workflow,
-                        enrollments,
-                        context,
-                        notifications),
-                context,
-                notifications);
+                collaborators(repository, enrollments, maintenance, workflow, ledger, environment),
+                environment);
     }
+
+    public record Collaborators(
+            EnrollmentUseCases registration,
+            ResponsibleManagement responsibleManagement,
+            CalloutPresentation presentation,
+            CalloutDocuments documents) {}
 
     public ServicesUseCases(
             CalloutRepository repository,
             EnrollmentRepository enrollments,
             ServiceMaintenance maintenance,
             CalloutWorkflow workflow,
-            MonthlyLedger ledger,
             ImageInspector images,
-            EnrollmentUseCases registration,
-            ResponsibleManagement responsibleManagement,
-            CalloutPresentation presentation,
-            CalloutDocuments documents,
-            ExecutionContext context,
-            NotificationPublisher notifications) {
-        super(context, notifications);
+            Collaborators collaborators,
+            UseCaseEnvironment environment) {
+        super(environment.context(), environment.notifications());
         this.repository = repository;
         this.enrollments = enrollments;
         this.maintenance = maintenance;
         this.workflow = workflow;
-        this.ledger = ledger;
         this.images = images;
-        this.registration = registration;
-        this.responsibleManagement = responsibleManagement;
-        this.presentation = presentation;
-        this.documents = documents;
+        this.registration = collaborators.registration();
+        this.responsibleManagement = collaborators.responsibleManagement();
+        this.presentation = collaborators.presentation();
+        this.documents = collaborators.documents();
+    }
+
+    private static Collaborators collaborators(
+            CalloutRepository repository,
+            EnrollmentRepository enrollments,
+            ServiceMaintenance maintenance,
+            CalloutWorkflow workflow,
+            MonthlyLedger ledger,
+            UseCaseEnvironment environment) {
+        var context = environment.context();
+        var notifications = environment.notifications();
+        var presentation = new CalloutPresentation(repository, enrollments, workflow, context);
+        return new Collaborators(
+                new EnrollmentUseCases(repository, enrollments, workflow, context, notifications),
+                new ResponsibleManagement(
+                        repository, enrollments, workflow, ledger, context, notifications),
+                presentation,
+                new CalloutDocuments(
+                        repository,
+                        maintenance,
+                        presentation,
+                        workflow,
+                        enrollments,
+                        context,
+                        notifications));
     }
 
     public record Callout(
@@ -243,15 +242,11 @@ public class ServicesUseCases extends UseCaseSupport {
             valid(
                     r.kind().equals(c.get("kind")),
                     "Con participantes no se cambia el tipo de convocatoria.");
-        if (!r.start().equals(time(c, START_AT)) || !r.end().equals(time(c, END_AT))) {
+        if (!r.window().start().equals(time(c, START_AT))
+                || !r.window().end().equals(time(c, END_AT))) {
             var proposed = new HashMap<>(c);
-            proposed.put(START_AT, r.start());
-            proposed.put(END_AT, r.end());
-        if (!r.window().start().equals(time(c, "start_at"))
-                || !r.window().end().equals(time(c, "end_at"))) {
-            var proposed = new HashMap<>(c);
-            proposed.put("start_at", r.window().start());
-            proposed.put("end_at", r.window().end());
+            proposed.put(START_AT, r.window().start());
+            proposed.put(END_AT, r.window().end());
             for (var e :
                     team.stream()
                             .filter(e -> CONFIRMADA.equals(e.get(STATUS)))
