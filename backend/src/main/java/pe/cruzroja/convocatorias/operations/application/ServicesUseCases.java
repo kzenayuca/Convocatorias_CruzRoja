@@ -29,6 +29,42 @@ public class ServicesUseCases extends UseCaseSupport {
             ImageInspector images,
             ExecutionContext context,
             NotificationPublisher notifications) {
+        this(
+                repository,
+                enrollments,
+                maintenance,
+                workflow,
+                ledger,
+                images,
+                new EnrollmentUseCases(repository, enrollments, workflow, context, notifications),
+                new ResponsibleManagement(
+                        repository, enrollments, workflow, ledger, context, notifications),
+                new CalloutPresentation(repository, enrollments, workflow, context),
+                new CalloutDocuments(
+                        repository,
+                        maintenance,
+                        new CalloutPresentation(repository, enrollments, workflow, context),
+                        workflow,
+                        enrollments,
+                        context,
+                        notifications),
+                context,
+                notifications);
+    }
+
+    public ServicesUseCases(
+            CalloutRepository repository,
+            EnrollmentRepository enrollments,
+            ServiceMaintenance maintenance,
+            CalloutWorkflow workflow,
+            MonthlyLedger ledger,
+            ImageInspector images,
+            EnrollmentUseCases registration,
+            ResponsibleManagement responsibleManagement,
+            CalloutPresentation presentation,
+            CalloutDocuments documents,
+            ExecutionContext context,
+            NotificationPublisher notifications) {
         super(context, notifications);
         this.repository = repository;
         this.enrollments = enrollments;
@@ -36,75 +72,24 @@ public class ServicesUseCases extends UseCaseSupport {
         this.workflow = workflow;
         this.ledger = ledger;
         this.images = images;
-        this.registration =
-                new EnrollmentUseCases(repository, enrollments, workflow, context, notifications);
-        this.responsibleManagement =
-                new ResponsibleManagement(
-                        repository, enrollments, workflow, ledger, context, notifications);
-        this.presentation = new CalloutPresentation(repository, enrollments, workflow, context);
-        this.documents =
-                new CalloutDocuments(
-                        repository,
-                        maintenance,
-                        presentation,
-                        workflow,
-                        enrollments,
-                        context,
-                        notifications);
+        this.registration = registration;
+        this.responsibleManagement = responsibleManagement;
+        this.presentation = presentation;
+        this.documents = documents;
     }
 
     public record Callout(
             String title,
             String description,
-            LocalDateTime start,
-            LocalDateTime end,
-            LocalDateTime deadline,
+            ServiceWindow window,
             String location,
             String requirements,
-            Integer totalVolunteers,
-            int radioSlots,
-            int pilotSlots,
+            TeamCapacity capacity,
             String kind,
             String area,
             String code,
             String serviceType,
-            int graduateSlots,
             String category) {
-        public Callout(
-                String title,
-                String description,
-                LocalDateTime start,
-                LocalDateTime end,
-                LocalDateTime deadline,
-                String location,
-                String requirements,
-                Integer totalVolunteers,
-                int radioSlots,
-                int pilotSlots,
-                String kind,
-                String area,
-                String code,
-                String serviceType,
-                int graduateSlots) {
-            this(
-                    title,
-                    description,
-                    start,
-                    end,
-                    deadline,
-                    location,
-                    requirements,
-                    totalVolunteers,
-                    radioSlots,
-                    pilotSlots,
-                    kind,
-                    area,
-                    code,
-                    serviceType,
-                    graduateSlots,
-                    "I");
-        }
-
         public Callout {
             category = category == null ? "I" : category;
             ServiceCategory.parse(category);
@@ -116,47 +101,18 @@ public class ServicesUseCases extends UseCaseSupport {
             required(area, 120, "Área");
             required(serviceType, 100, "Tipo de servicio");
             valid(code == null || code.length() <= 40, "Código demasiado largo.");
-            valid(
-                    totalVolunteers != null && totalVolunteers >= 1 && totalVolunteers <= 10000,
-                    "Total no válido.");
-            new TeamCapacity(totalVolunteers, graduateSlots, radioSlots, pilotSlots);
-            valid(
-                    radioSlots <= 1 && pilotSlots <= 1,
-                    "Solo se admite un piloto y un radioperador.");
-            new ServiceWindow(start, end, deadline);
+            valid(window != null, "Horario no válido.");
+            valid(capacity != null, "Capacidad no válida.");
             valid(Set.of("SERVICIO", "INGRESO").contains(kind), "Tipo no válido.");
             valid(
-                    kind.equals("SERVICIO") || radioSlots == 0 && pilotSlots == 0,
+                    kind.equals("SERVICIO") || capacity.radio() == 0 && capacity.pilots() == 0,
                     "El ingreso no requiere radioperador ni piloto.");
-        }
-    }
-
-    public record Responsible(UUID userId) {}
-
-    public record ResponsibleChange(UUID expectedResponsibleId, UUID userId, String reason) {
-        public ResponsibleChange {
-            valid(expectedResponsibleId != null, "Indica el responsable actual.");
-            required(reason, 2000, "Motivo");
         }
     }
 
     public record Status(String status) {
         public Status {
             required(status, 30, "Estado");
-        }
-    }
-
-    public record EnrollmentRequest(
-            boolean requirementsAccepted, String position, UUID replacementFor) {
-        public EnrollmentRequest {
-            required(position, 30, "Puesto");
-        }
-    }
-
-    public record Assignment(UUID userId, String position, boolean requirementsVerified) {
-        public Assignment {
-            valid(userId != null, "Selecciona una persona.");
-            required(position, 30, "Puesto");
         }
     }
 
@@ -228,7 +184,7 @@ public class ServicesUseCases extends UseCaseSupport {
 
     public Map<String, UUID> create(Callout r) {
         require(chief(), "No puedes crear convocatorias.");
-        new ServiceWindow(r.start(), r.end(), r.deadline()).validatePlanning(now());
+        r.window().validatePlanning(now());
         UUID id = UUID.randomUUID();
         var generated = reserveCode(r.category());
         repository.create(id, r, actor().id(), generated.value());
@@ -240,7 +196,7 @@ public class ServicesUseCases extends UseCaseSupport {
     public void edit(UUID id, Callout r) {
         var c = workflow.locked(id);
         workflow.editPermission(c);
-        new ServiceWindow(r.start(), r.end(), r.deadline()).validatePlanning(now());
+        r.window().validatePlanning(now());
         valid(
                 Set.of("BORRADOR", "ABIERTA", "CERRADA").contains(c.get("status"))
                         && c.get("opened_at") == null,
@@ -256,10 +212,11 @@ public class ServicesUseCases extends UseCaseSupport {
             valid(
                     r.kind().equals(c.get("kind")),
                     "Con participantes no se cambia el tipo de convocatoria.");
-        if (!r.start().equals(time(c, "start_at")) || !r.end().equals(time(c, "end_at"))) {
+        if (!r.window().start().equals(time(c, "start_at"))
+                || !r.window().end().equals(time(c, "end_at"))) {
             var proposed = new HashMap<>(c);
-            proposed.put("start_at", r.start());
-            proposed.put("end_at", r.end());
+            proposed.put("start_at", r.window().start());
+            proposed.put("end_at", r.window().end());
             for (var e :
                     team.stream()
                             .filter(e -> "CONFIRMADA".equals(e.get("status")))
@@ -272,10 +229,10 @@ public class ServicesUseCases extends UseCaseSupport {
             }
         }
         var proposed = new HashMap<>(c);
-        proposed.put("total_volunteers", r.totalVolunteers());
-        proposed.put("graduate_slots", r.graduateSlots());
-        proposed.put("radio_slots", r.radioSlots());
-        proposed.put("pilot_slots", r.pilotSlots());
+        proposed.put("total_volunteers", r.capacity().total());
+        proposed.put("graduate_slots", r.capacity().graduates());
+        proposed.put("radio_slots", r.capacity().radio());
+        proposed.put("pilot_slots", r.capacity().pilots());
         valid(
                 workflow.fits(proposed),
                 "Los nuevos cupos no admiten al equipo inscrito o dejan sin espacio las funciones y los graduados requeridos.");
@@ -299,7 +256,7 @@ public class ServicesUseCases extends UseCaseSupport {
                 "Datos actualizados: revisa horario, lugar y requisitos. "
                         + r.location()
                         + " · "
-                        + r.start());
+                        + r.window().start());
     }
 
     public void status(UUID id, Status r) {
@@ -334,11 +291,11 @@ public class ServicesUseCases extends UseCaseSupport {
         }
     }
 
-    public void enroll(UUID id, EnrollmentRequest r) {
+    public void enroll(UUID id, EnrollmentUseCases.EnrollmentRequest r) {
         registration.enroll(id, r);
     }
 
-    public void assign(UUID id, Assignment r) {
+    public void assign(UUID id, EnrollmentUseCases.Assignment r) {
         registration.assign(id, r);
     }
 
@@ -447,11 +404,11 @@ public class ServicesUseCases extends UseCaseSupport {
         return responsibleManagement.candidates(id);
     }
 
-    public void responsible(UUID id, Responsible r) {
+    public void responsible(UUID id, ResponsibleManagement.Responsible r) {
         responsibleManagement.assign(id, r);
     }
 
-    public void changeResponsible(UUID id, ResponsibleChange r) {
+    public void changeResponsible(UUID id, ResponsibleManagement.ResponsibleChange r) {
         responsibleManagement.change(id, r);
     }
 

@@ -10,6 +10,8 @@ import org.springframework.transaction.*;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import pe.cruzroja.convocatorias.operations.application.*;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentRepository;
+import pe.cruzroja.convocatorias.operations.domain.ServiceWindow;
+import pe.cruzroja.convocatorias.operations.domain.TeamCapacity;
 import pe.cruzroja.convocatorias.shared.application.*;
 
 class TransactionBoundaryTest {
@@ -43,19 +45,15 @@ class TransactionBoundaryTest {
                 new ServicesUseCases.Callout(
                         "Guardia",
                         "Apoyo comunitario",
-                        start,
-                        start.plusHours(3),
-                        start.minusDays(1),
+                        new ServiceWindow(start, start.plusHours(3), start.minusDays(1)),
                         "Arequipa",
                         "Curso afín",
-                        2,
-                        0,
-                        0,
+                        new TeamCapacity(2, 0, 0, 0),
                         "SERVICIO",
                         "Salud",
                         "T-001",
                         "Guardia",
-                        0);
+                        "I");
         assertThrows(IllegalStateException.class, () -> service.create(command));
         verify(repository).create(any(), eq(command), any(), eq("I-ENE-2030-001"));
         verify(tx).rollback(status);

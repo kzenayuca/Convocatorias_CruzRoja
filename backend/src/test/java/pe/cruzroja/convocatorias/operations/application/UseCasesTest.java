@@ -77,7 +77,7 @@ class UseCasesTest {
                 () ->
                         useCase.assign(
                                 callout,
-                                new ServicesUseCases.Assignment(user, "SOCORRISTA", true)));
+                                new EnrollmentUseCases.Assignment(user, "SOCORRISTA", true)));
         verifyNoInteractions(repo, enrollments);
     }
 
