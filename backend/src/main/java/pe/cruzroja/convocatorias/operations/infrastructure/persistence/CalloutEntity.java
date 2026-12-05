@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
+import pe.cruzroja.convocatorias.operations.domain.CalloutAction;
 
 /** Scalar references avoid loading accounts, teams or binary photos with a command. */
 @Entity
@@ -146,9 +147,9 @@ public class CalloutEntity {
         observations = reason;
     }
 
-    public void storeOperation(String action, String note, LocalDateTime at) {
+    public void storeOperation(CalloutAction action, String note, LocalDateTime at) {
         observations = note;
-        if ("ABRIR".equals(action)) {
+        if (action == CalloutAction.ABRIR) {
             openedAt = at;
         } else {
             closedAt = at;

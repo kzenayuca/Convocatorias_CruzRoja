@@ -4,6 +4,7 @@ import static pe.cruzroja.convocatorias.shared.application.Projection.*;
 
 import java.time.YearMonth;
 import java.util.*;
+import pe.cruzroja.convocatorias.operations.domain.CalloutStatus;
 import pe.cruzroja.convocatorias.operations.domain.ServiceRules;
 import pe.cruzroja.convocatorias.shared.application.*;
 
@@ -28,7 +29,7 @@ public class ServiceMaintenance extends UseCaseSupport {
         this.ledger = ledger;
     }
 
-    public void refresh() {
+    public void runMaintenance() {
         for (var callout : repository.lockDue(now())) refreshCallout(callout);
         preparePreviousMonth();
     }
@@ -45,7 +46,7 @@ public class ServiceMaintenance extends UseCaseSupport {
     }
 
     private boolean cancelIncompleteCallout(Map<String, Object> callout) {
-        if (!Set.of("ABIERTA", "CERRADA").contains(callout.get(STATUS))
+        if (!CalloutStatus.parse(text(callout, STATUS)).isPublished()
                 || callout.get("opened_at") != null) return false;
         workflow.synchronize(callout);
         if (time(callout, "deadline").isAfter(now()) || workflow.complete(callout)) return false;
@@ -71,10 +72,11 @@ public class ServiceMaintenance extends UseCaseSupport {
     }
 
     private boolean requiresAttendanceClosure(Map<String, Object> callout) {
+        var status = CalloutStatus.parse(text(callout, STATUS));
         return !time(callout, END_AT).isAfter(now())
                 && text(callout, "kind").equals("SERVICIO")
-                && !text(callout, STATUS).equals("CANCELADA")
-                && (callout.get("opened_at") != null || text(callout, STATUS).equals("FINALIZADA"));
+                && status != CalloutStatus.CANCELADA
+                && (callout.get("opened_at") != null || status == CalloutStatus.FINALIZADA);
     }
 
     private void registerAbsences(Map<String, Object> callout) {

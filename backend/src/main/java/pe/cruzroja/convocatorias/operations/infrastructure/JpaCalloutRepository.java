@@ -6,6 +6,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
+import pe.cruzroja.convocatorias.operations.domain.CalloutAction;
+import pe.cruzroja.convocatorias.operations.domain.CalloutStatus;
 import pe.cruzroja.convocatorias.operations.infrastructure.persistence.CalloutEntity;
 import pe.cruzroja.convocatorias.operations.infrastructure.persistence.CalloutJpaRepository;
 import pe.cruzroja.convocatorias.shared.infrastructure.ManagedEntities;
@@ -38,8 +40,8 @@ public class JpaCalloutRepository extends JdbcCalloutRepository {
     }
 
     @Override
-    public void status(UUID id, String status) {
-        entities.lock(CalloutEntity.class, id).storeStatus(status);
+    public void status(UUID id, CalloutStatus status) {
+        entities.lock(CalloutEntity.class, id).storeStatus(status.name());
         entities.flush();
     }
 
@@ -57,7 +59,7 @@ public class JpaCalloutRepository extends JdbcCalloutRepository {
     }
 
     @Override
-    public void operation(UUID id, String action, String observations, LocalDateTime at) {
+    public void operation(UUID id, CalloutAction action, String observations, LocalDateTime at) {
         entities.lock(CalloutEntity.class, id).storeOperation(action, observations, at);
         entities.flush();
     }

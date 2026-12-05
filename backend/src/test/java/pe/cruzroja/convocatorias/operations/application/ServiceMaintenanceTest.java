@@ -33,7 +33,7 @@ class ServiceMaintenanceTest {
         var callout = endedService();
         when(repository.lockDue(NOW)).thenReturn(List.of(callout));
         when(ledger.closed(callout)).thenReturn(true);
-        maintenance.refresh();
+        maintenance.runMaintenance();
         verifyNoInteractions(workflow);
         verify(repository, never()).pendingEnrollments(any());
         verify(repository, never()).markUnattended(any());
@@ -47,7 +47,7 @@ class ServiceMaintenanceTest {
         callout.remove("opened_at");
         callout.put("deadline", NOW);
         when(repository.lockDue(NOW)).thenReturn(List.of(callout));
-        maintenance.refresh();
+        maintenance.runMaintenance();
         var order = inOrder(workflow);
         order.verify(workflow).synchronize(callout);
         order.verify(workflow).complete(callout);
@@ -65,7 +65,7 @@ class ServiceMaintenanceTest {
         when(repository.accepted(calloutId))
                 .thenReturn(List.of(Map.of("id", enrollment, "volunteer_id", volunteer)));
         when(repository.lockPendingAttendance(calloutId)).thenReturn(List.of(attendance));
-        maintenance.refresh();
+        maintenance.runMaintenance();
         var order = inOrder(repository);
         order.verify(repository).ensureAbsence(enrollment, volunteer, calloutId, volunteer);
         order.verify(repository).markUnattended(calloutId);
@@ -79,7 +79,7 @@ class ServiceMaintenanceTest {
         var callout = endedService();
         callout.put("end_at", NOW.minusDays(7).plusSeconds(1));
         when(repository.lockDue(NOW)).thenReturn(List.of(callout));
-        maintenance.refresh();
+        maintenance.runMaintenance();
         verify(repository).markUnattended(calloutId);
         verify(repository, never()).lockPendingAttendance(any());
     }
@@ -92,7 +92,7 @@ class ServiceMaintenanceTest {
         when(repository.lockDue(NOW)).thenReturn(List.of(callout));
         when(repository.pendingEnrollments(calloutId))
                 .thenReturn(List.of(Map.of("id", enrollment, "volunteer_id", volunteer)));
-        maintenance.refresh();
+        maintenance.runMaintenance();
         verify(repository).expire(enrollment, NOW);
         verify(notifications)
                 .publish(eq(volunteer), eq("INSCRIPCION"), contains("rechazada"), anyString());
@@ -100,11 +100,26 @@ class ServiceMaintenanceTest {
     }
 
     @Test
+    void pendingRequestsArePreservedBeforeTheStart() {
+        var callout = endedService();
+        callout.put("status", "CANCELADA");
+        callout.put("start_at", NOW.plusSeconds(1));
+        when(repository.lockDue(NOW)).thenReturn(List.of(callout));
+        when(repository.pendingEnrollments(calloutId))
+                .thenReturn(List.of(Map.of("id", enrollment, "volunteer_id", volunteer)));
+
+        maintenance.runMaintenance();
+
+        verify(repository, never()).expire(any(), any());
+        verifyNoInteractions(notifications);
+    }
+
+    @Test
     void newlyPreparedReportNotifiesChiefs() {
         var month = YearMonth.of(2029, 12);
         when(repository.prepareReport(month)).thenReturn(true);
         when(repository.chiefs()).thenReturn(List.of(volunteer));
-        maintenance.refresh();
+        maintenance.runMaintenance();
         verify(notifications)
                 .publish(
                         eq(volunteer),

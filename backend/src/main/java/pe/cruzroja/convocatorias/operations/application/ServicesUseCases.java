@@ -11,18 +11,13 @@ import pe.cruzroja.convocatorias.shared.application.*;
 public class ServicesUseCases extends UseCaseSupport {
     private static final String REASON_LABEL = "Motivo";
     private static final String END_AT = "end_at";
-    private static final String CERRADA = "CERRADA";
-    private static final String ABIERTA = "ABIERTA";
     private static final String STATUS = "status";
-    private static final String BORRADOR = "BORRADOR";
-    private static final String CONFIRMADA = "CONFIRMADA";
     private static final String START_AT = "start_at";
     private static final String VOLUNTEER_ID = "volunteer_id";
     private static final String SERVICE_CODE = "service_code";
 
     private final CalloutRepository repository;
     private final EnrollmentRepository enrollments;
-    private final ServiceMaintenance maintenance;
     private final CalloutWorkflow workflow;
     private final ImageInspector images;
     private final EnrollmentUseCases registration;
@@ -33,7 +28,6 @@ public class ServicesUseCases extends UseCaseSupport {
     public ServicesUseCases(
             CalloutRepository repository,
             EnrollmentRepository enrollments,
-            ServiceMaintenance maintenance,
             CalloutWorkflow workflow,
             MonthlyLedger ledger,
             ImageInspector images,
@@ -41,10 +35,9 @@ public class ServicesUseCases extends UseCaseSupport {
         this(
                 repository,
                 enrollments,
-                maintenance,
                 workflow,
                 images,
-                collaborators(repository, enrollments, maintenance, workflow, ledger, environment),
+                collaborators(repository, enrollments, workflow, ledger, environment),
                 environment);
     }
 
@@ -57,7 +50,6 @@ public class ServicesUseCases extends UseCaseSupport {
     public ServicesUseCases(
             CalloutRepository repository,
             EnrollmentRepository enrollments,
-            ServiceMaintenance maintenance,
             CalloutWorkflow workflow,
             ImageInspector images,
             Collaborators collaborators,
@@ -65,7 +57,6 @@ public class ServicesUseCases extends UseCaseSupport {
         super(environment.context(), environment.notifications());
         this.repository = repository;
         this.enrollments = enrollments;
-        this.maintenance = maintenance;
         this.workflow = workflow;
         this.images = images;
         this.registration = collaborators.registration();
@@ -77,7 +68,6 @@ public class ServicesUseCases extends UseCaseSupport {
     private static Collaborators collaborators(
             CalloutRepository repository,
             EnrollmentRepository enrollments,
-            ServiceMaintenance maintenance,
             CalloutWorkflow workflow,
             MonthlyLedger ledger,
             UseCaseEnvironment environment) {
@@ -90,13 +80,7 @@ public class ServicesUseCases extends UseCaseSupport {
                         repository, enrollments, workflow, ledger, context, notifications),
                 presentation,
                 new CalloutDocuments(
-                        repository,
-                        maintenance,
-                        presentation,
-                        workflow,
-                        enrollments,
-                        context,
-                        notifications));
+                        repository, presentation, workflow, enrollments, context, notifications));
     }
 
     public record Callout(
@@ -140,11 +124,7 @@ public class ServicesUseCases extends UseCaseSupport {
         }
     }
 
-    public record Status(String status) {
-        public Status {
-            required(status, 30, "Estado");
-        }
-    }
+    public record Status(CalloutStatus status) {}
 
     public record Review(boolean approved, String comment) {
         public Review {
@@ -158,22 +138,20 @@ public class ServicesUseCases extends UseCaseSupport {
         }
     }
 
-    public record Operation(String action, String observations) {
+    public record Operation(CalloutAction action, String observations) {
         public Operation {
-            required(action, 30, "Acción");
             required(observations, 3000, "Observaciones");
         }
     }
 
     public List<Map<String, Object>> callouts(boolean history) {
-        maintenance.refresh();
         return repository.views().stream()
                 .filter(
                         c -> {
                             if (history != !time(c, END_AT).isAfter(now())) return false;
                             if (workflow.canEdit(c)) return true;
                             if (history) return repository.attended(id(c, "id"), actor().id());
-                            return Set.of(ABIERTA, CERRADA).contains(c.get(STATUS))
+                            return CalloutStatus.parse(text(c, STATUS)).isPublished()
                                     && workflow.compatible(c, actor().id());
                         })
                 .map(presentation::present)
@@ -181,7 +159,6 @@ public class ServicesUseCases extends UseCaseSupport {
     }
 
     public Map<String, Object> detail(UUID id) {
-        maintenance.refresh();
         var c = repository.view(id);
         boolean own = !enrollments.byUser(id, actor().id(), false).isEmpty();
         require(
@@ -189,7 +166,7 @@ public class ServicesUseCases extends UseCaseSupport {
                         || own
                         || (!time(c, END_AT).isAfter(now())
                                 ? repository.attended(id, actor().id())
-                                : Set.of(ABIERTA, CERRADA).contains(c.get(STATUS))
+                                : CalloutStatus.parse(text(c, STATUS)).isPublished()
                                         && workflow.compatible(c, actor().id())),
                 "No tienes acceso a esta convocatoria.");
         return presentation.present(c);
@@ -228,7 +205,7 @@ public class ServicesUseCases extends UseCaseSupport {
         workflow.editPermission(c);
         r.window().validatePlanning(now());
         valid(
-                Set.of(BORRADOR, ABIERTA, CERRADA).contains(c.get(STATUS))
+                CalloutStatus.parse(text(c, STATUS)).canEditBeforeOpening()
                         && c.get("opened_at") == null,
                 "No se edita un servicio iniciado, cancelado o finalizado.");
         var team = enrollments.applicants(id);
@@ -236,8 +213,11 @@ public class ServicesUseCases extends UseCaseSupport {
                 team.stream()
                         .anyMatch(
                                 e ->
-                                        Set.of(CONFIRMADA, "PENDIENTE_REEMPLAZO")
-                                                .contains(e.get(STATUS)));
+                                        Set.of(
+                                                        EnrollmentStatus.CONFIRMADA,
+                                                        EnrollmentStatus.PENDIENTE_REEMPLAZO)
+                                                .contains(
+                                                        EnrollmentStatus.valueOf(text(e, STATUS))));
         if (participants)
             valid(
                     r.kind().equals(c.get("kind")),
@@ -249,7 +229,10 @@ public class ServicesUseCases extends UseCaseSupport {
             proposed.put(END_AT, r.window().end());
             for (var e :
                     team.stream()
-                            .filter(e -> CONFIRMADA.equals(e.get(STATUS)))
+                            .filter(
+                                    e ->
+                                            EnrollmentStatus.valueOf(text(e, STATUS))
+                                                    == EnrollmentStatus.CONFIRMADA)
                             .sorted(Comparator.comparing(e -> id(e, VOLUNTEER_ID)))
                             .toList()) {
                 enrollments.lockVolunteer(id(e, VOLUNTEER_ID));
@@ -295,15 +278,16 @@ public class ServicesUseCases extends UseCaseSupport {
         valid(
                 time(c, START_AT).isAfter(now()) && c.get("opened_at") == null,
                 "La convocatoria ya comenzó.");
-        if (r.status().equals(ABIERTA)) {
+        if (r.status() == CalloutStatus.ABIERTA) {
             valid(
                     c.get(SERVICE_CODE) != null,
                     "Jefatura debe asignar un código antes de publicar.");
             valid(
-                    text(c, STATUS).equals(BORRADOR) && time(c, "deadline").isAfter(now()),
+                    CalloutStatus.parse(text(c, STATUS)) == CalloutStatus.BORRADOR
+                            && time(c, "deadline").isAfter(now()),
                     "Solo se publica un borrador con plazo vigente.");
-            repository.status(id, ABIERTA);
-            c.put(STATUS, ABIERTA);
+            repository.status(id, CalloutStatus.ABIERTA);
+            c.put(STATUS, CalloutStatus.ABIERTA.name());
             workflow.synchronize(c);
             for (var user : repository.activeUsers())
                 if (workflow.compatible(c, user))
@@ -314,8 +298,8 @@ public class ServicesUseCases extends UseCaseSupport {
                             "/callouts/" + id);
         } else {
             valid(
-                    r.status().equals("CANCELADA")
-                            && Set.of(BORRADOR, ABIERTA, CERRADA).contains(c.get(STATUS)),
+                    r.status() == CalloutStatus.CANCELADA
+                            && CalloutStatus.parse(text(c, STATUS)).canEditBeforeOpening(),
                     "Transición no permitida.");
             workflow.cancel(c, "Cancelación por el coordinador o jefatura.");
         }
@@ -334,12 +318,10 @@ public class ServicesUseCases extends UseCaseSupport {
     }
 
     public List<Map<String, Object>> mine() {
-        maintenance.refresh();
         return enrollments.mine(actor().id());
     }
 
     public List<Map<String, Object>> applicants(UUID id) {
-        maintenance.refresh();
         workflow.teamPermission(repository.snapshot(id, false));
         var rows = enrollments.applicants(id);
         if (!chief()) for (var row : rows) row.remove("cancellation_reason");
@@ -352,14 +334,15 @@ public class ServicesUseCases extends UseCaseSupport {
         var e = enrollments.find(id, true);
         valid(
                 time(c, START_AT).isAfter(now())
-                        && Set.of(ABIERTA, CERRADA).contains(c.get(STATUS)),
+                        && CalloutStatus.parse(text(c, STATUS)).isPublished(),
                 "El servicio no admite revisiones de inscripción.");
-        if (text(e, STATUS).equals("PENDIENTE_REEMPLAZO")) {
+        if (EnrollmentStatus.valueOf(text(e, STATUS)) == EnrollmentStatus.PENDIENTE_REEMPLAZO) {
             require(chief(), "Solo Jefatura puede resolver un reemplazo.");
             if (r.approved()) {
                 var target = enrollments.find(id(e, "replacement_for"), true);
                 valid(
-                        text(target, STATUS).equals(CONFIRMADA)
+                        EnrollmentStatus.valueOf(text(target, STATUS))
+                                        == EnrollmentStatus.CONFIRMADA
                                 && target.get("cancellation_requested_at") != null,
                         "La plaza original ya no está disponible para reemplazo.");
                 enrollments.lockVolunteer(id(e, VOLUNTEER_ID));
@@ -386,7 +369,9 @@ public class ServicesUseCases extends UseCaseSupport {
                     chief(),
                     "Solo jefatura puede anular una inscripción aceptada automáticamente.");
             valid(
-                    !r.approved() && text(e, STATUS).equals(CONFIRMADA),
+                    !r.approved()
+                            && EnrollmentStatus.valueOf(text(e, STATUS))
+                                    == EnrollmentStatus.CONFIRMADA,
                     "La inscripción ya está aceptada o resuelta.");
         }
         enrollments.review(id, r.approved(), r.comment(), now());

@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import pe.cruzroja.convocatorias.operations.domain.CalloutStatus;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentRepository;
+import pe.cruzroja.convocatorias.operations.domain.EnrollmentStatus;
 import pe.cruzroja.convocatorias.shared.application.ExecutionContext;
 import pe.cruzroja.convocatorias.shared.application.UseCaseSupport;
 
@@ -71,7 +73,10 @@ public class CalloutPresentation extends UseCaseSupport {
     }
 
     private String contact(Map<String, Object> callout, List<Map<String, Object>> own) {
-        if ((chief() || !own.isEmpty() && "CONFIRMADA".equals(own.get(0).get(STATUS)))
+        if ((chief()
+                        || !own.isEmpty()
+                                && EnrollmentStatus.valueOf(text(own.get(0), STATUS))
+                                        == EnrollmentStatus.CONFIRMADA)
                 && callout.get("responsible_id") != null) {
             String phone =
                     repository.responsiblePhone(id(callout, "id"), id(callout, "responsible_id"));
@@ -81,8 +86,9 @@ public class CalloutPresentation extends UseCaseSupport {
     }
 
     private String execution(Map<String, Object> callout) {
-        if (text(callout, STATUS).equals("CANCELADA")) return "CANCELADO";
-        if (callout.get("closed_at") != null || text(callout, STATUS).equals("FINALIZADA"))
+        var status = CalloutStatus.parse(text(callout, STATUS));
+        if (status == CalloutStatus.CANCELADA) return "CANCELADO";
+        if (callout.get("closed_at") != null || status == CalloutStatus.FINALIZADA)
             return "FINALIZADO";
         if (callout.get("opened_at") != null) return "EN CURSO";
         return "PROGRAMADO";

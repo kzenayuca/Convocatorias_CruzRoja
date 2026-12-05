@@ -17,14 +17,12 @@ import pe.cruzroja.convocatorias.shared.application.UseCaseSupport;
 /** Genera documentos derivados de la programación de convocatorias. */
 public class CalloutDocuments extends UseCaseSupport {
     private final CalloutRepository repository;
-    private final ServiceMaintenance maintenance;
     private final CalloutPresentation presentation;
     private final CalloutWorkflow workflow;
     private final EnrollmentRepository enrollments;
 
     public CalloutDocuments(
             CalloutRepository repository,
-            ServiceMaintenance maintenance,
             CalloutPresentation presentation,
             CalloutWorkflow workflow,
             EnrollmentRepository enrollments,
@@ -32,14 +30,12 @@ public class CalloutDocuments extends UseCaseSupport {
             NotificationPublisher notifications) {
         super(context, notifications);
         this.repository = repository;
-        this.maintenance = maintenance;
         this.presentation = presentation;
         this.workflow = workflow;
         this.enrollments = enrollments;
     }
 
     public List<Map<String, Object>> schedule(LocalDate date) {
-        maintenance.refresh();
         return repository.schedule(date, chief() ? null : actor().id()).stream()
                 .map(presentation::present)
                 .toList();

@@ -66,7 +66,6 @@ class UseCasesTest {
                 new ServicesUseCases(
                         repo,
                         enrollments,
-                        mock(ServiceMaintenance.class),
                         mock(CalloutWorkflow.class),
                         mock(MonthlyLedger.class),
                         mock(ImageInspector.class),
@@ -87,7 +86,6 @@ class UseCasesTest {
                 new ServicesUseCases(
                         repo,
                         mock(EnrollmentRepository.class),
-                        mock(ServiceMaintenance.class),
                         mock(CalloutWorkflow.class),
                         mock(MonthlyLedger.class),
                         mock(ImageInspector.class),

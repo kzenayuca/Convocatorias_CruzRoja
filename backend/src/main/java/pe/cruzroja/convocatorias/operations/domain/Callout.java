@@ -10,7 +10,7 @@ public record Callout(
         UUID id,
         ServiceWindow window,
         String kind,
-        String status,
+        CalloutStatus status,
         UUID responsibleId,
         LocalDateTime openedAt,
         LocalDateTime closedAt,
@@ -20,6 +20,7 @@ public record Callout(
 
     public Callout {
         Objects.requireNonNull(id);
+        Objects.requireNonNull(status);
         members = List.copyOf(members);
     }
 
@@ -61,7 +62,7 @@ public record Callout(
             LocalDateTime now) {
         valid(requirementsAccepted, "Debes aceptar los requisitos.");
         valid(
-                CalloutStatus.parse(status).isPublished()
+                status.isPublished()
                         && (!assigned || openedAt == null)
                         && window.start().isAfter(now),
                 "La convocatoria no admite inscripciones.");
@@ -84,21 +85,21 @@ public record Callout(
                 "Selecciona otra persona o retira la responsabilidad.");
     }
 
-    public void requireOperation(String action, LocalDateTime now) {
+    public void requireOperation(CalloutAction action, LocalDateTime now) {
         valid(kind.equals("SERVICIO"), "El ingreso no registra asistencia de servicio.");
-        if (action.equals("ABRIR")) {
+        if (action == CalloutAction.ABRIR) {
             valid(
-                    openedAt == null && status.equals("CERRADA") && complete(),
+                    openedAt == null && status == CalloutStatus.CERRADA && complete(),
                     "Faltan puestos obligatorios o el servicio ya se abrió/canceló.");
             valid(
                     !now.isBefore(window.start().minusHours(1)) && now.isBefore(window.end()),
                     "Abre dentro de la hora previa al inicio o durante el servicio.");
         } else {
             valid(
-                    action.equals("CERRAR")
+                    action == CalloutAction.CERRAR
                             && openedAt != null
                             && closedAt == null
-                            && !status.equals("CANCELADA"),
+                            && status != CalloutStatus.CANCELADA,
                     "Acción no permitida.");
             valid(!now.isBefore(window.end()), "No se cierra antes de terminar el horario.");
         }
