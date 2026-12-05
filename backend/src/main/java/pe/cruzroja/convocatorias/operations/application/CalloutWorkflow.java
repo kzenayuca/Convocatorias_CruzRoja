@@ -44,7 +44,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
                 id(c, "id"),
                 new ServiceWindow(time(c, START_AT), time(c, "end_at"), time(c, "deadline")),
                 text(c, "kind"),
-                text(c, STATUS),
+                CalloutStatus.parse(text(c, STATUS)),
                 id(c, RESPONSIBLE_ID),
                 time(c, "opened_at"),
                 time(c, "closed_at"),
@@ -151,13 +151,13 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
     }
 
     public void synchronize(Map<String, Object> c) {
-        if (!Set.of("ABIERTA", "CERRADA").contains(c.get(STATUS)) || c.get("opened_at") != null)
-            return;
-        String next = complete(c) ? "CERRADA" : "ABIERTA";
-        if (!next.equals(c.get(STATUS))) {
+        var current = CalloutStatus.parse(text(c, STATUS));
+        if (!current.isPublished() || c.get("opened_at") != null) return;
+        var next = complete(c) ? CalloutStatus.CERRADA : CalloutStatus.ABIERTA;
+        if (next != current) {
             repository.status(id(c, "id"), next);
             announce(c, "Estado del servicio: " + next);
-            c.put(STATUS, next);
+            c.put(STATUS, next.name());
         }
     }
 

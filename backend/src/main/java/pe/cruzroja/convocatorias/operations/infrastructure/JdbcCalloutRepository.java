@@ -229,8 +229,8 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
                 "SELECT h.*,u.name AS assigned_name FROM service_code_history h LEFT JOIN users u ON u.id=h.assigned_by ORDER BY h.assigned_at DESC,h.id DESC LIMIT 100");
     }
 
-    public void status(UUID id, String status) {
-        db.update("UPDATE callouts SET status=? WHERE id=?", status, id);
+    public void status(UUID id, CalloutStatus status) {
+        db.update("UPDATE callouts SET status=? WHERE id=?", status.name(), id);
     }
 
     public void cancel(UUID id, String reason) {
@@ -241,8 +241,8 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
                 id);
     }
 
-    public void operation(UUID id, String action, String observations, LocalDateTime at) {
-        if (action.equals("ABRIR"))
+    public void operation(UUID id, CalloutAction action, String observations, LocalDateTime at) {
+        if (action == CalloutAction.ABRIR)
             db.update(
                     "UPDATE callouts SET opened_at=?,observations=? WHERE id=?",
                     at,

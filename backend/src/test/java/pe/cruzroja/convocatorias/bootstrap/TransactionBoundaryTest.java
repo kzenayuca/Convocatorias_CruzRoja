@@ -27,7 +27,6 @@ class TransactionBoundaryTest {
                         .services(
                                 mock(CalloutRepository.class),
                                 mock(EnrollmentRepository.class),
-                                mock(ServiceMaintenance.class),
                                 mock(CalloutWorkflow.class),
                                 mock(ImageInspector.class),
                                 registration,
@@ -50,6 +49,48 @@ class TransactionBoundaryTest {
     }
 
     @Test
+    void enrollmentQueryLeavesMaintenanceToItsTransactionalCommand() {
+        var enrollments = mock(EnrollmentRepository.class);
+        var maintenanceRepository = mock(MaintenanceRepository.class);
+        var tx = mock(PlatformTransactionManager.class);
+        var transaction = new SimpleTransactionStatus();
+        when(tx.getTransaction(any())).thenReturn(transaction);
+        var context = mock(ExecutionContext.class);
+        var volunteer = UUID.randomUUID();
+        var now = LocalDateTime.of(2030, 1, 1, 8, 0);
+        when(context.actor()).thenReturn(new Actor(volunteer, "VOLUNTARIO", false));
+        when(context.now()).thenReturn(now);
+        var workflow = mock(CalloutWorkflow.class);
+        var ledger = mock(MonthlyLedger.class);
+        var notifications = mock(NotificationPublisher.class);
+        var configuration = new UseCaseConfiguration();
+        var services =
+                configuration.services(
+                        mock(CalloutRepository.class),
+                        enrollments,
+                        workflow,
+                        ledger,
+                        mock(ImageInspector.class),
+                        context,
+                        notifications,
+                        tx);
+        var maintenance =
+                configuration.maintenance(
+                        maintenanceRepository, workflow, ledger, context, notifications, tx);
+
+        services.mine();
+        verify(enrollments).mine(volunteer);
+        verifyNoInteractions(maintenanceRepository, tx);
+
+        maintenance.runMaintenance();
+        var order = inOrder(tx, maintenanceRepository);
+        order.verify(tx).getTransaction(any());
+        order.verify(maintenanceRepository).lockDue(now);
+        order.verify(maintenanceRepository).prepareReport(YearMonth.from(now).minusMonths(1));
+        order.verify(tx).commit(transaction);
+    }
+
+    @Test
     void frameworkDecoratorRollsBackWhenAUseCaseFailsAfterSaving() {
         var repository = mock(CalloutRepository.class);
         var tx = mock(PlatformTransactionManager.class);
@@ -67,7 +108,6 @@ class TransactionBoundaryTest {
                         .services(
                                 repository,
                                 mock(EnrollmentRepository.class),
-                                mock(ServiceMaintenance.class),
                                 mock(CalloutWorkflow.class),
                                 mock(MonthlyLedger.class),
                                 mock(ImageInspector.class),

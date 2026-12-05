@@ -6,7 +6,9 @@ public enum EnrollmentStatus {
     PENDIENTE_REEMPLAZO,
     RECHAZADA,
     CANCELADA,
-    EXPIRADA;
+    EXPIRADA,
+    /** Compatibility with replaced enrollments stored by earlier versions. */
+    REEMPLAZADA;
 
     public boolean allowsNewRequest() {
         return this == PENDIENTE || this == EXPIRADA;

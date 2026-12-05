@@ -10,7 +10,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import pe.cruzroja.convocatorias.operations.domain.CalloutStatus;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentRepository;
+import pe.cruzroja.convocatorias.operations.domain.EnrollmentStatus;
 import pe.cruzroja.convocatorias.shared.application.ExecutionContext;
 import pe.cruzroja.convocatorias.shared.application.NotificationPublisher;
 import pe.cruzroja.convocatorias.shared.application.UseCaseSupport;
@@ -80,10 +82,12 @@ public class ResponsibleManagement extends UseCaseSupport {
         valid(
                 user == null || text(callout, "kind").equals("SERVICIO"),
                 "El ingreso no requiere un responsable de servicio.");
+        var status = CalloutStatus.parse(text(callout, "status"));
         valid(
                 time(callout, "start_at").isAfter(now())
                         && callout.get("opened_at") == null
-                        && !Set.of("CANCELADA", "FINALIZADA").contains(callout.get("status")),
+                        && status != CalloutStatus.CANCELADA
+                        && status != CalloutStatus.FINALIZADA,
                 "Asigna al responsable antes del servicio.");
         if (user != null) {
             enrollments.lockVolunteer(user);
@@ -93,7 +97,8 @@ public class ResponsibleManagement extends UseCaseSupport {
             var own = enrollments.byUser(calloutId, user, false);
             valid(
                     own.size() == 1
-                            && "CONFIRMADA".equals(own.get(0).get("status"))
+                            && EnrollmentStatus.valueOf(text(own.get(0), "status"))
+                                    == EnrollmentStatus.CONFIRMADA
                             && Set.of("SOCORRISTA", "GRADUADO", "FORMACION")
                                     .contains(own.get(0).get("position")),
                     "Primero inscribe a la persona como voluntario general en esta convocatoria.");

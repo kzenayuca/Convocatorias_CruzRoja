@@ -13,6 +13,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
+import pe.cruzroja.convocatorias.operations.domain.CalloutStatus;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentStatus;
 import pe.cruzroja.convocatorias.operations.domain.ServiceWindow;
 import pe.cruzroja.convocatorias.operations.domain.TeamCapacity;
@@ -48,7 +49,7 @@ class JpaPersistenceTest {
 
         assertNotNull(entities.find(CalloutEntity.class, id));
         assertEquals("BORRADOR", callouts.snapshot(id, false).get("status"));
-        callouts.status(id, "ABIERTA");
+        callouts.status(id, CalloutStatus.ABIERTA);
         assertEquals(
                 "ABIERTA",
                 sql.queryForObject("SELECT status FROM callouts WHERE id=?", String.class, id));
@@ -60,7 +61,7 @@ class JpaPersistenceTest {
         entities.find(CalloutEntity.class, id);
         sql.update("UPDATE callouts SET observations='Historial conservado' WHERE id=?", id);
 
-        callouts.status(id, "ABIERTA");
+        callouts.status(id, CalloutStatus.ABIERTA);
 
         assertEquals(
                 "Historial conservado",
@@ -87,7 +88,8 @@ class JpaPersistenceTest {
 
     @Test
     void unknownCommandTargetsUseTheSameNotFoundContract() {
-        assertThrows(NotFound.class, () -> callouts.status(UUID.randomUUID(), "ABIERTA"));
+        assertThrows(
+                NotFound.class, () -> callouts.status(UUID.randomUUID(), CalloutStatus.ABIERTA));
     }
 
     private UUID draft() {

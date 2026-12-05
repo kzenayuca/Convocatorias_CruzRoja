@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import pe.cruzroja.convocatorias.operations.domain.CalloutStatus;
 import pe.cruzroja.convocatorias.operations.domain.Enrollment;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentRepository;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentStatus;
@@ -67,7 +68,7 @@ public class EnrollmentUseCases extends UseCaseSupport {
                 Set.of("SOCORRISTA", "GRADUADO", "RADIOPERADOR", "PILOTO").contains(position),
                 "Puesto no válido para inscripción directa.");
         var callout = callouts.snapshot(id, false);
-        if (!Set.of("ABIERTA", "CERRADA").contains(callout.get("status"))
+        if (!CalloutStatus.parse(text(callout, "status")).isPublished()
                 || callout.get("opened_at") != null
                 || !time(callout, "start_at").isAfter(now())
                 || !time(callout, "deadline").isAfter(now())) {
