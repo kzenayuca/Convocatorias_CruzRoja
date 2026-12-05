@@ -17,6 +17,14 @@ def maven(String arguments, boolean allowFailure = false) {
     return status
 }
 
+def npm(String arguments, boolean allowFailure = false) {
+    int status
+    dir('frontend') {
+        status = command("npm ${arguments}", "call npm.cmd ${arguments}", allowFailure)
+    }
+    return status
+}
+
 pipeline {
     agent any
     tools {
@@ -26,7 +34,7 @@ pipeline {
         skipDefaultCheckout(true)
         disableConcurrentBuilds()
         timestamps()
-        timeout(time: 35, unit: 'MINUTES')
+        timeout(time: 45, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '20', artifactNumToKeepStr: '10'))
     }
     triggers {
@@ -35,6 +43,7 @@ pipeline {
     }
     environment {
         CI_PROVIDER = 'jenkins'
+        CI = 'true'
         SONAR_HOST_URL = 'http://localhost:9000'
         TEST_DB_USER = 'convocatorias'
         TEST_DB_PASSWORD = 'convocatorias'
@@ -48,8 +57,10 @@ pipeline {
                     def revision = checkout scm
                     env.GIT_COMMIT = revision.GIT_COMMIT
                     // Clear only generated output; never publish a previous build's reports.
-                    dir('backend/target') {
-                        deleteDir()
+                    ['backend/target', 'frontend/dist', 'frontend/coverage'].each { generated ->
+                        dir(generated) {
+                            deleteDir()
+                        }
                     }
                     env.JENKINS_BACKEND_CHECKOUT_READY = 'true'
                     echo "Commit: ${env.GIT_COMMIT}"
@@ -61,12 +72,57 @@ pipeline {
                 script {
                     command('java -version && python3 --version && docker version',
                             'java -version && python --version && docker version')
+                    // Node must be installed on the agent PATH (no NodeJS plugin required).
+                    command('node --version && npm --version',
+                            'node --version && call npm.cmd --version')
+                    def nodeCheck = 'node -e "const [major, minor] = process.versions.node.split(\'.\').map(Number); if (major < 22 || (major === 22 && minor < 12)) { console.error(\'Se requiere Node.js >=22.12\'); process.exit(1); }"'
+                    command(nodeCheck, nodeCheck)
                     command("python3 -m unittest discover -s tools -p 'test_*.py'",
                             'python -m unittest discover -s tools -p "test_*.py"')
                     retry(3) {
                         // Retry only Maven startup/download, not tests or compilation.
                         maven('-B -ntp --version')
                     }
+                }
+            }
+        }
+        stage('Instalar frontend') {
+            steps {
+                script {
+                    npm('ci --include=dev --no-audit --no-fund')
+                    // Temporary coverage provider, pinned to package.json's Vitest version.
+                    // Do not rewrite package.json or package-lock.json.
+                    npm('install --include=dev --no-save --no-audit --no-fund @vitest/coverage-v8@4.1.12')
+                }
+            }
+        }
+        stage('Validar TypeScript') {
+            steps {
+                script {
+                    npm('run check')
+                }
+            }
+        }
+        stage('Pruebas frontend y cobertura') {
+            steps {
+                script {
+                    npm('run test -- --coverage --coverage.provider=v8 --coverage.reporter=lcov --coverage.reporter=text-summary --coverage.reportsDirectory=coverage --coverage.include="src/**/*.{ts,tsx}" --coverage.exclude="src/**/*.test.{ts,tsx}" --coverage.exclude="src/test/**" --reporter=default --reporter=junit --outputFile=coverage/junit.xml')
+                    if (!fileExists('frontend/coverage/lcov.info')) {
+                        error('Falta la cobertura LCOV del frontend para SonarQube.')
+                    }
+                }
+            }
+            post {
+                always {
+                    junit testResults: 'frontend/coverage/junit.xml',
+                          allowEmptyResults: false
+                }
+            }
+        }
+        stage('Construccion frontend') {
+            steps {
+                script {
+                    npm('run build')
                 }
             }
         }
@@ -111,7 +167,7 @@ pipeline {
                 }
             }
         }
-        stage('SonarQube y Quality Gate') {
+        stage('SonarQube full-stack y Quality Gate') {
             steps {
                 withCredentials([string(credentialsId: 'sonarqube-token', variable: 'SONAR_TOKEN')]) {
                     script {
@@ -140,6 +196,12 @@ pipeline {
                                  fingerprint: true, allowEmptyArchive: false
             }
         }
+        stage('Publicar frontend') {
+            steps {
+                archiveArtifacts artifacts: 'frontend/dist/**',
+                                 fingerprint: true, allowEmptyArchive: false
+            }
+        }
         stage('Probar JAR en 8083') {
             steps {
                 script {
@@ -159,7 +221,7 @@ pipeline {
                     if (cleanup != 0) {
                         unstable('No se pudo retirar PostgreSQL; revisar Console Output.')
                     }
-                    archiveArtifacts artifacts: 'backend/target/ci-summary.md,backend/target/surefire-reports/**,backend/target/site/jacoco/**,backend/target/sonar/report-task.txt,backend/target/sonar-evidence/**,backend/target/jenkins-evidence/**',
+                    archiveArtifacts artifacts: 'backend/target/ci-summary.md,backend/target/surefire-reports/**,backend/target/site/jacoco/**,backend/target/sonar/report-task.txt,backend/target/sonar-evidence/**,backend/target/jenkins-evidence/**,frontend/coverage/**',
                                      allowEmptyArchive: true
                 }
             }

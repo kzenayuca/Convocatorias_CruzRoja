@@ -29,7 +29,8 @@ public class JustificationsController {
             @RequestParam(required = false) String proposedReplacementName,
             @RequestParam(required = false) MultipartFile file)
             throws IOException {
-        return useCases.submit(id, new Request(reason, proposedReplacementName), bytes(file));
+        return useCases.submit(
+                id, new Request(reason, proposedReplacementName), bytes(file).orElse(null));
     }
 
     @GetMapping("/justifications/{id}")
@@ -62,10 +63,10 @@ public class JustificationsController {
                 .body(file.bytes());
     }
 
-    static byte[] bytes(MultipartFile file) throws IOException {
-        if (file == null) return null;
+    static Optional<byte[]> bytes(MultipartFile file) throws IOException {
+        if (file == null) return Optional.empty();
         if (file.getSize() > 10L * 1024 * 1024)
             throw new MaxUploadSizeExceededException(10L * 1024 * 1024);
-        return file.getBytes();
+        return Optional.of(file.getBytes());
     }
 }

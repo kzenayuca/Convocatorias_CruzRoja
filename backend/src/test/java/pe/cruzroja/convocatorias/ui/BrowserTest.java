@@ -196,7 +196,7 @@ class BrowserTest {
                                         path,
                                         method,
                                         body);
-        assertTrue(((Number) result.get("status")).intValue() / 100 == 2, result.toString());
+        assertEquals(2, ((Number) result.get("status")).intValue() / 100, result.toString());
         return result;
     }
 
@@ -234,7 +234,7 @@ class BrowserTest {
                         .allMatch(
                                 o ->
                                         java.util.Set.of("VOLUNTARIO", "JEFATURA")
-                                                .contains(o.getAttribute("value"))));
+                                                .contains(o.getDomProperty("value"))));
         var start =
                 LocalDateTime.parse(
                         (String)
@@ -554,7 +554,7 @@ class BrowserTest {
                                         "//article[.//h3[text()='REEMPLAZO'] and .//p[contains(.,'"
                                                 + title
                                                 + "')]]//a")));
-        assertEquals(requestUrl, notification.getAttribute("href"));
+        assertEquals(requestUrl, notification.getDomProperty("href"));
         notification.click();
         wait.until(d -> d.getCurrentUrl().equals(requestUrl));
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.name("replacementUser")));

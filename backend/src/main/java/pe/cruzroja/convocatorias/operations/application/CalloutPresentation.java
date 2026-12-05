@@ -5,6 +5,7 @@ import static pe.cruzroja.convocatorias.shared.application.Projection.text;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentRepository;
 import pe.cruzroja.convocatorias.shared.application.ExecutionContext;
@@ -37,7 +38,8 @@ public class CalloutPresentation extends UseCaseSupport {
         callout.put("can_upload_photo", workflow.canOperate(callout));
         callout.put("eligible_positions", eligiblePositions(callout));
         var own = enrollments.byUser(id(callout, "id"), actor().id(), false);
-        callout.put("my_enrollment", ownEnrollment(own));
+        // Preserve the public null contract: an empty JSON object is truthy in the UI.
+        callout.put("my_enrollment", ownEnrollment(own).orElse(null));
         callout.put("contact", contact(callout, own));
         callout.put("coverage", workflow.complete(callout) ? "COMPLETA" : "PENDIENTE");
         callout.put("execution", execution(callout));
@@ -56,15 +58,16 @@ public class CalloutPresentation extends UseCaseSupport {
                 && workflow.qualified(callout, actor().id(), position);
     }
 
-    private Map<String, Object> ownEnrollment(List<Map<String, Object>> own) {
-        if (own.isEmpty()) return null;
-        return Map.of(
-                "id",
-                own.get(0).get("id"),
-                STATUS,
-                own.get(0).get(STATUS),
-                "position",
-                own.get(0).get("position"));
+    private Optional<Map<String, Object>> ownEnrollment(List<Map<String, Object>> own) {
+        if (own.isEmpty()) return Optional.empty();
+        return Optional.of(
+                Map.of(
+                        "id",
+                        own.get(0).get("id"),
+                        STATUS,
+                        own.get(0).get(STATUS),
+                        "position",
+                        own.get(0).get("position")));
     }
 
     private String contact(Map<String, Object> callout, List<Map<String, Object>> own) {

@@ -99,15 +99,15 @@ class CommunicationPersistenceTest {
     @Test
     void noticeAndBusinessChangesRollbackTogether() {
         String message = "rollback-" + UUID.randomUUID();
+        var transaction = new TransactionTemplate(transactions);
         assertThrows(
                 IllegalStateException.class,
                 () ->
-                        new TransactionTemplate(transactions)
-                                .executeWithoutResult(
-                                        status -> {
-                                            publisher.publish(USER, "PRUEBA", message, null);
-                                            throw new IllegalStateException("Simulación");
-                                        }));
+                        transaction.executeWithoutResult(
+                                status -> {
+                                    publisher.publish(USER, "PRUEBA", message, null);
+                                    throw new IllegalStateException("Simulación");
+                                }));
         assertEquals(
                 0,
                 sql.queryForObject(

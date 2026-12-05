@@ -16,6 +16,40 @@ import pe.cruzroja.convocatorias.shared.application.*;
 
 class TransactionBoundaryTest {
     @Test
+    void servicesRetainTheCollaboratorsInjectedBySpring() {
+        var tx = mock(PlatformTransactionManager.class);
+        when(tx.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        var registration = mock(EnrollmentUseCases.class);
+        var responsible = mock(ResponsibleManagement.class);
+        var documents = mock(CalloutDocuments.class);
+        var service =
+                new UseCaseConfiguration()
+                        .services(
+                                mock(CalloutRepository.class),
+                                mock(EnrollmentRepository.class),
+                                mock(ServiceMaintenance.class),
+                                mock(CalloutWorkflow.class),
+                                mock(ImageInspector.class),
+                                registration,
+                                responsible,
+                                mock(CalloutPresentation.class),
+                                documents,
+                                mock(ExecutionContext.class),
+                                mock(NotificationPublisher.class),
+                                tx);
+        UUID callout = UUID.randomUUID();
+        var assignment = new EnrollmentUseCases.Assignment(UUID.randomUUID(), "SOCORRISTA", true);
+        service.assign(callout, assignment);
+        service.responsibleCandidates(callout);
+        var date = LocalDate.of(2030, 1, 1);
+        service.schedulePdf(date);
+
+        verify(registration).assign(callout, assignment);
+        verify(responsible).candidates(callout);
+        verify(documents).schedulePdf(date);
+    }
+
+    @Test
     void frameworkDecoratorRollsBackWhenAUseCaseFailsAfterSaving() {
         var repository = mock(CalloutRepository.class);
         var tx = mock(PlatformTransactionManager.class);

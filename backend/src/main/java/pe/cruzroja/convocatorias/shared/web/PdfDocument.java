@@ -29,54 +29,13 @@ public final class PdfDocument {
                                     .withNano(0));
             all.add("");
             all.addAll(lines);
-            PDPageContentStream stream = null;
-            int y = 0;
-            try {
-                for (String line : all) {
-                    String clean = line == null ? "" : line.replaceAll("[\\p{Cntrl}]", " ");
-                    var safe = new StringBuilder();
-                    for (char ch : clean.toCharArray()) {
-                        try {
-                            font.encode(String.valueOf(ch));
-                            safe.append(ch);
-                        } catch (IllegalArgumentException e) {
-                            safe.append('?');
-                        }
-                    }
-                    String remaining = safe.toString();
-                    do {
-                        int length = remaining.length();
-                        while (length > 0
-                                && font.getStringWidth(remaining.substring(0, length)) / 1000 * 11
-                                        > 510) length--;
-                        if (length < remaining.length()) {
-                            int space = remaining.lastIndexOf(' ', length);
-                            if (space > 20) length = space;
-                        }
-                        String chunk = remaining.substring(0, length);
-                        remaining = remaining.substring(length).stripLeading();
-                        if (stream == null || y < 60) {
-                            if (stream != null) stream.close();
-                            var page = new PDPage();
-                            document.addPage(page);
-                            stream = new PDPageContentStream(document, page);
-                            y = 740;
-                        }
-                        stream.setNonStrokingColor(
-                                y == 740
-                                        ? new java.awt.Color(156, 38, 56)
-                                        : new java.awt.Color(38, 50, 56));
-                        stream.beginText();
-                        stream.setFont(font, 11);
-                        stream.newLineAtOffset(45, y);
-                        stream.showText(chunk);
-                        stream.endText();
-                        y -= 17;
-                    } while (!remaining.isEmpty());
-                }
-            } finally {
-                if (stream != null) stream.close();
-            }
+            var wrapped = new ArrayList<String>();
+            for (String line : all) wrapped.addAll(wrap(font, safeText(font, line)));
+            for (int start = 0; start < wrapped.size(); start += 41)
+                writePage(
+                        document,
+                        font,
+                        wrapped.subList(start, Math.min(start + 41, wrapped.size())));
             document.save(output);
             return ResponseEntity.ok()
                     .contentType(MediaType.APPLICATION_PDF)
@@ -85,6 +44,63 @@ public final class PdfDocument {
                             HttpHeaders.CONTENT_DISPOSITION,
                             ContentDisposition.attachment().filename(filename).build().toString())
                     .body(output.toByteArray());
+        }
+    }
+
+    private static String safeText(PDFont font, String line) throws IOException {
+        String clean = line == null ? "" : line.replaceAll("[\\p{Cntrl}]", " ");
+        var safe = new StringBuilder();
+        for (char ch : clean.toCharArray()) {
+            try {
+                font.encode(String.valueOf(ch));
+                safe.append(ch);
+            } catch (IllegalArgumentException e) {
+                safe.append('?');
+            }
+        }
+        return safe.toString();
+    }
+
+    private static List<String> wrap(PDFont font, String text) throws IOException {
+        var chunks = new ArrayList<String>();
+        String remaining = text;
+        do {
+            int length = fittingLength(font, remaining);
+            chunks.add(remaining.substring(0, length));
+            remaining = remaining.substring(length).stripLeading();
+        } while (!remaining.isEmpty());
+        return chunks;
+    }
+
+    private static int fittingLength(PDFont font, String text) throws IOException {
+        int length = text.length();
+        while (length > 0 && font.getStringWidth(text.substring(0, length)) / 1000 * 11 > 510)
+            length--;
+        if (length < text.length()) {
+            int space = text.lastIndexOf(' ', length);
+            if (space > 20) return space;
+        }
+        return length;
+    }
+
+    private static void writePage(PDDocument document, PDFont font, List<String> lines)
+            throws IOException {
+        var page = new PDPage();
+        document.addPage(page);
+        try (var stream = new PDPageContentStream(document, page)) {
+            int y = 740;
+            for (String line : lines) {
+                stream.setNonStrokingColor(
+                        y == 740
+                                ? new java.awt.Color(156, 38, 56)
+                                : new java.awt.Color(38, 50, 56));
+                stream.beginText();
+                stream.setFont(font, 11);
+                stream.newLineAtOffset(45, y);
+                stream.showText(line);
+                stream.endText();
+                y -= 17;
+            }
         }
     }
 }

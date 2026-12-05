@@ -12,12 +12,13 @@ class ReplacementRulesTest {
 
     @Test
     void requestIncludesFullNameAndSustainingReason() {
+        var requestedAt = start.minusDays(3);
         assertThrows(
                 IllegalArgumentException.class,
-                () -> ReplacementRequest.submit("", "Ana Torres", start, start.minusDays(3)));
+                () -> ReplacementRequest.submit("", "Ana Torres", start, requestedAt));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> ReplacementRequest.submit("Motivo", " ", start, start.minusDays(3)));
+                () -> ReplacementRequest.submit("Motivo", " ", start, requestedAt));
         assertDoesNotThrow(
                 () ->
                         ReplacementRequest.submit(
@@ -26,33 +27,28 @@ class ReplacementRulesTest {
 
     @Test
     void exact48HoursAreAllowedButNotOneSecondLater() {
+        var tooLate = start.minusHours(48).plusSeconds(1);
         assertDoesNotThrow(
                 () ->
                         ReplacementRequest.submit(
                                 "Motivo", "Ana Torres", start, start.minusHours(48)));
         assertThrows(
                 IllegalArgumentException.class,
-                () ->
-                        ReplacementRequest.submit(
-                                "Motivo",
-                                "Ana Torres",
-                                start,
-                                start.minusHours(48).plusSeconds(1)));
+                () -> ReplacementRequest.submit("Motivo", "Ana Torres", start, tooLate));
     }
 
     @Test
     void approvalAlwaysNeedsAnotherPersonAndVerifiedRequirements() {
+        var approvedAt = start.minusDays(1);
         assertThrows(
                 IllegalArgumentException.class,
-                () -> ReplacementRequest.approve(user, null, true, start, start.minusDays(1)));
+                () -> ReplacementRequest.approve(user, null, true, start, approvedAt));
         assertThrows(
                 IllegalArgumentException.class,
-                () -> ReplacementRequest.approve(user, user, true, start, start.minusDays(1)));
+                () -> ReplacementRequest.approve(user, user, true, start, approvedAt));
         assertThrows(
                 IllegalArgumentException.class,
-                () ->
-                        ReplacementRequest.approve(
-                                user, replacement, false, start, start.minusDays(1)));
+                () -> ReplacementRequest.approve(user, replacement, false, start, approvedAt));
         assertDoesNotThrow(
                 () ->
                         ReplacementRequest.approve(

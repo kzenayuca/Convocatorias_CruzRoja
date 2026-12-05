@@ -92,8 +92,8 @@ jobs:
   # Servidor aislado por ejecución: no requiere runner propio ni secretos del equipo.
   # Community analiza un snapshot, sin decorar PR ni conservar historial del servidor.
   sonar:
-    name: Backend · SonarQube temporal y Quality Gate
-    needs: backend
+    name: Full-stack · SonarQube temporal y Quality Gate
+    needs: [backend, frontend]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
@@ -108,10 +108,17 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/download-artifact@v4
         with:
           name: backend-sonar-input
           path: backend/target
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-sonar-input
+          path: frontend/coverage
       - name: Iniciar SonarQube Community 25.1 aislado
         run: |
           sudo sysctl -w vm.max_map_count=524288
@@ -124,7 +131,7 @@ jobs:
       - name: Esperar servidor y generar credencial temporal
         id: prepare
         run: python3 tools/ci_sonar.py prepare
-      - name: Scanner CLI 7.2 · código, JaCoCo y espera del Quality Gate
+      - name: Scanner CLI 7.2 · backend, frontend, JaCoCo, LCOV y Quality Gate
         id: scan
         continue-on-error: true
         uses: SonarSource/sonarqube-scan-action@v6
@@ -148,7 +155,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-sonarqube
+          name: fullstack-sonarqube
           retention-days: 30
           path: |
             backend/target/sonar/report-task.txt
@@ -168,11 +175,41 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - name: Instalar dependencias del lockfile
-        run: npm ci --no-audit --no-fund
-      - name: Pruebas de caracterización y regresión frontend
-        run: npm test
+        run: |
+          npm ci --include=dev --no-audit --no-fund
+          npm install --include=dev --no-save --no-audit --no-fund @vitest/coverage-v8@4.1.12
+      - name: Validar TypeScript
+        run: npm run check
+      - name: Pruebas frontend con cobertura LCOV y reporte JUnit
+        run: >-
+          npm run test -- --coverage --coverage.provider=v8
+          --coverage.reporter=lcov --coverage.reporter=text-summary
+          --coverage.reportsDirectory=coverage
+          --coverage.include="src/**/*.{ts,tsx}"
+          --coverage.exclude="src/**/*.test.{ts,tsx}"
+          --coverage.exclude="src/test/**"
+          --reporter=default --reporter=junit --outputFile=coverage/junit.xml
+      - name: Conservar reportes frontend incluso ante fallos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-test-reports
+          path: frontend/coverage/
+      - name: Compartir cobertura del análisis frontend
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-sonar-input
+          retention-days: 7
+          if-no-files-found: error
+          path: frontend/coverage/lcov.info
       - name: Comprobar TypeScript y construir frontend
         run: npm run build
+      - name: Conservar frontend de producción
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          if-no-files-found: error
+          path: frontend/dist/
 
   funcionales:
     runs-on: ubuntu-24.04

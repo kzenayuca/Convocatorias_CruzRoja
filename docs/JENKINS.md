@@ -1,4 +1,4 @@
-# Jenkins: construcción, pruebas, JaCoCo y SonarQube del backend
+# Jenkins: construcción, pruebas y SonarQube de backend y frontend
 
 El pipeline del laboratorio está versionado en **`Jenkinsfile`**. GitHub Actions
 se conserva como respaldo; una ejecución verde de Actions **no demuestra** una
@@ -9,21 +9,23 @@ Stages de un build real de Jenkins.
 
 ```text
 GitHub (development) -> Jenkins -> compilación Maven
+                              -> TypeScript + Vitest + LCOV + build Vite
                               -> PostgreSQL desechable
                               -> JUnit + ArchUnit + JaCoCo
                               -> Scanner CLI -> SonarQube persistente
-                              -> publicar JAR
+                              -> publicar JAR y frontend/dist
                               -> arrancar JAR en 8083, comprobar salud y cerrarlo
 ```
 
 - Agente Windows o Linux: el pipeline selecciona `bat` o `sh` con `isUnix()`.
-- Java, Python y Docker deben estar disponibles para **el usuario del agente**.
+- Java, Python, Node.js **>=22.12**, npm y Docker deben estar disponibles para
+  **el usuario del agente**. No se requiere el plugin NodeJS.
 - PostgreSQL usa un puerto libre de localhost y un contenedor por build, sin
   montar volúmenes del proyecto. Nunca se usa la base personal.
 - SonarQube es el servidor del laboratorio: no se cambia su contraseña, no se
   elimina su información ni se crea un servidor temporal.
-- Solo backend. Frontend/Selenium conservan sus comprobaciones de Actions;
-  este Jenkinsfile no pretende ejecutarlas.
+- Backend y frontend: importa JaCoCo y LCOV en un mismo análisis SonarQube.
+  Selenium conserva su job funcional en Actions; no se ejecuta en Jenkins.
 - No hay despliegue permanente a producción. El JAR se publica como artefacto y
   se prueba en 8083 durante el build; después se detiene deliberadamente.
 
@@ -41,6 +43,8 @@ java -version
 git --version
 python --version
 docker version
+node --version
+npm --version
 ```
 
 En Linux, utilizar `python3` en lugar de `python`. El usuario del agente debe poder
@@ -146,7 +150,8 @@ SONAR_HOST_URL = 'http://localhost:9000'
 reemplazar esa dirección por la URL segura y accesible desde el agente.
 Se usa CLI con espera del Gate, no `waitForQualityGate`; por tanto no hace falta
 configurar un webhook Sonar -> Jenkins para este pipeline.
-Los reportes usan `sonar-project.properties`, el mismo alcance backend de Actions.
+Los reportes usan `sonar-project.properties`, el mismo alcance full-stack de Actions.
+Antes del scanner se exige que existan ambos reportes de cobertura y no estén vacíos.
 
 ## 5. Crear el job desde Git
 
@@ -178,13 +183,18 @@ solo para simular automatización.
 | Etapa | Resultado esperado |
 |---|---|
 | Git Checkout | Commit identificado en la consola |
-| Preparar herramientas | Java/Python/Docker disponibles y pruebas de herramientas |
+| Preparar herramientas | Java/Python/Node/npm/Docker disponibles y pruebas de herramientas |
+| Instalar frontend | Lockfile instalado y proveedor de cobertura temporal de igual versión que Vitest |
+| Validar TypeScript | `tsc --noEmit` sin errores |
+| Pruebas frontend y cobertura | Vitest, JUnit XML y LCOV para Sonar |
+| Construccion frontend | Build Vite de producción |
 | Construccion Maven | Spotless y compilación exitosas |
 | PostgreSQL aislado | Contenedor propio listo, puerto dinámico |
 | Pruebas y JaCoCo | JUnit real, sin contar omitidas como aprobadas |
 | Preparar analisis Java | Librerías copiadas para Scanner CLI |
-| SonarQube y Quality Gate | Análisis procesado, Gate y métricas exportados |
+| SonarQube full-stack y Quality Gate | Backend/frontend procesados, JaCoCo/LCOV importados y Gate exportado |
 | Publicar JAR | JAR descargable con fingerprint |
+| Publicar frontend | `frontend/dist` descargable con fingerprint |
 | Probar JAR en 8083 | HTTP 200 y `status UP`, cierre del proceso propio |
 
 Si el puerto 8083 está ocupado, el build falla: no mata la aplicación ajena.
@@ -195,7 +205,8 @@ La política del job retiene hasta 20 builds y artefactos de hasta 10 builds.
 El formato Java usa LF explícito en `.gitattributes` y Spotless para evitar
 diferencias Windows/Linux. Usar un checkout nuevo de Jenkins para la primera
 ejecución; no reformatear masivamente el trabajo del equipo en una carpeta antigua.
-Al comenzar se limpia solo `backend/target`, que es salida generada. Si falla el
+Al comenzar se limpian solo `backend/target`, `frontend/dist` y `frontend/coverage`,
+que son salidas generadas. Si falla el
 checkout no se archivan reportes anteriores. La prueba del JAR también verifica
 que su URL PostgreSQL corresponda al contenedor etiquetado de ese mismo build.
 

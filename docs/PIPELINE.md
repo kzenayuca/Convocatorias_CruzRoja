@@ -1,4 +1,4 @@
-# Pipeline backend: automático en GitHub, local para el laboratorio
+# Pipeline full-stack: automático en GitHub, local para el laboratorio
 
 Para el laboratorio que exige **Jenkins**, usar el `Jenkinsfile` y la
 [guía Jenkins Windows/Linux](JENKINS.md). Este documento describe GitHub Actions,
@@ -11,7 +11,7 @@ que se conserva como respaldo; su ejecución no sustituye la evidencia de Jenkin
 - **Laboratorio:** cada integrante puede ejecutar Scanner CLI contra su SonarQube
   en `localhost:9000`, desde Windows o Linux.
 - Ambos usan `sonar-project.properties` desde la raíz del repositorio, con rutas
-  relativas y análisis solo de backend. Frontend y Selenium mantienen sus jobs.
+  relativas y análisis de backend y frontend. Selenium mantiene su job funcional.
 
 Versiones CI: SonarQube Community **25.1.0.102122** (imagen fijada por digest),
 Scanner CLI **7.2.0.5079** y Java **17** para el backend.
@@ -30,12 +30,16 @@ Archivo: `.github/workflows/ci.yml`.
 2. Lee los XML Surefire/JaCoCo y publica cantidades reales, separando omitidas de
    aprobadas. Resuelve las dependencias Java para Scanner CLI y comparte bytecode,
    librerías y reportes de esa misma ejecución.
-3. **sonar / otro runner GitHub Ubuntu:** descarga esos artefactos y levanta SonarQube
+3. **frontend:** instala el lockfile, valida TypeScript, ejecuta Vitest con LCOV y
+   JUnit y construye Vite. Publica cobertura, resultados y `frontend/dist`.
+   **sonar / otro runner GitHub Ubuntu:** espera a **backend y frontend**, descarga
+   bytecode/dependencias Java y LCOV, y levanta SonarQube
    en un contenedor aislado, accesible solo en el localhost del runner.
 4. Espera el servidor, cambia la contraseña inicial, crea el proyecto y genera un
    token temporal enmascarado. No utiliza los secretos Sonar del repositorio.
 5. Scanner CLI lee `sonar-project.properties`, analiza fuentes/pruebas e importa
-   `jacoco.xml`. Espera hasta 300 segundos por el Quality Gate.
+   `jacoco.xml` y `frontend/coverage/lcov.info`. Antes del análisis se exige que
+   ambos reportes existan y no estén vacíos. Espera hasta 300 segundos por el Quality Gate.
 6. Consulta el Gate por el ID exacto del análisis y exporta métricas, issues
    paginados, hotspots, commit y ejecución. Un fallo del scanner no queda oculto
    aunque se pueda recuperar un Gate aprobado.
@@ -44,7 +48,7 @@ Archivo: `.github/workflows/ci.yml`.
    de todas formas la máquina temporal al terminar.
 
 Se activa en los eventos ya existentes: push a `main`, `development`, `refactor/**`,
-PR hacia `main`/`development` y ejecución manual. Sonar necesita que backend pase.
+PR hacia `main`/`development` y ejecución manual. Sonar necesita que backend y frontend pasen.
 Cada ejecución analiza un snapshot independiente; no se utiliza decoración de PR
 ni análisis multirrama de pago de SonarQube.
 
@@ -61,7 +65,10 @@ En Actions → ejecución → Artifacts:
 |---|---|
 | `junit-y-cobertura` | Surefire XML, JaCoCo HTML/XML y resumen de pruebas/cobertura |
 | `backend-sonar-input` | Bytecode, dependencias y reportes de entrada; retención 7 días |
-| `backend-sonarqube` | Gate, métricas, issues JSON/CSV, hotspots, tarea, servidor, procedencia y resumen; retención 30 días |
+| `frontend-sonar-input` | LCOV del mismo commit; retención 7 días |
+| `frontend-test-reports` | Reporte JUnit XML y cobertura LCOV |
+| `frontend-dist` | Build Vite de producción |
+| `fullstack-sonarqube` | Gate, métricas, issues JSON/CSV, hotspots, tarea, servidor, procedencia y resumen; retención 30 días |
 
 El log del scanner se consulta en el paso de Actions; `server.log` se adjunta al
 artefacto para diagnosticar arranque/procesamiento. No se exportan credenciales.
@@ -110,6 +117,11 @@ Requisitos: Java compatible con el servidor, Java 17+ para el proyecto, Scanner 
    cd backend
    .\mvnw.cmd -B -ntp clean verify dependency:copy-dependencies "-DincludeScope=test" "-DoutputDirectory=target/sonar-libraries"
    cd ..
+   cd frontend
+   npm ci --include=dev --no-audit --no-fund
+   npm install --include=dev --no-save --no-audit --no-fund @vitest/coverage-v8@4.1.12
+   npm run test -- --coverage --coverage.provider=v8 --coverage.reporter=lcov
+   cd ..
    ```
 
 4. Desde la raíz, introduce el token sin guardarlo en el historial:
@@ -132,6 +144,11 @@ Inicia tu instalación local de SonarQube como usuario no root. Desde la raíz:
 ```bash
 cd backend
 bash ./mvnw -B -ntp clean verify dependency:copy-dependencies -DincludeScope=test -DoutputDirectory=target/sonar-libraries
+cd ..
+cd frontend
+npm ci --include=dev --no-audit --no-fund
+npm install --include=dev --no-save --no-audit --no-fund @vitest/coverage-v8@4.1.12
+npm run test -- --coverage --coverage.provider=v8 --coverage.reporter=lcov
 cd ..
 read -rsp "Token de tu SonarQube local: " SONAR_TOKEN
 export SONAR_TOKEN
@@ -166,7 +183,8 @@ arquitectónicas. Ninguna de estas herramientas sustituye la revisión manual.
 - **Faltan clases, librerías o XML:** revisar el job backend y su artefacto.
 - **Gate rechazado:** revisar `quality-gate.json` y el resumen; corregir hallazgos,
   no cambiar umbrales para aparentar éxito.
-- **Sonar omitido:** comprobar si el job backend falló o la ejecución se canceló.
+- **Sonar omitido:** comprobar si backend/frontend fallaron o la ejecución se canceló.
+- **Falta LCOV:** revisar el job frontend y `frontend-sonar-input`; no omitir la cobertura.
 - **No hay botón Run workflow:** debe estar habilitado el workflow en la rama
   predeterminada; las PR y las integraciones ya lo disparan automáticamente.
 - **Localhost de GitHub no abre en mi navegador:** es normal; el contenedor ya
