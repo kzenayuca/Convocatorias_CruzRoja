@@ -63,6 +63,7 @@ Los responsables se proponen por rol técnico porque el repositorio no declara p
 - **Evidencia.** [Consulta SQL](../backend/src/main/java/pe/cruzroja/convocatorias/operations/infrastructure/JdbcCalloutRepository.java#L35) · [Filtrado](../backend/src/main/java/pe/cruzroja/convocatorias/operations/application/ServicesUseCases.java#L147) · [Consulta por resultado](../backend/src/main/java/pe/cruzroja/convocatorias/operations/application/CalloutPresentation.java#L42)
 - **Impacto.** El volumen leído aumenta con el historial y las consultas adicionales aumentan con el número de resultados. El efecto en latencia requiere medición.
 - **Mejora propuesta.** Medir el número de consultas con varios tamaños de historial. Aplicar filtros en SQL donde se pueda preservar la visibilidad, cargar relaciones por lote e introducir paginación.
+- **Estado.** Implementado: [listado paginado y medición](DA-07_LISTADO_PAGINADO.md).
 
 ### DA-08
 

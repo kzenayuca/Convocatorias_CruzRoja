@@ -1,17 +1,34 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { api, type Row, type Session } from './api';
 
 const responses: Record<string, unknown> = {};
+const listing: { rows: Row[]; paths: string[] } = { rows: [], paths: [] };
+
+/** Simula GET /callouts: filtra por q o estado y pagina como el backend. */
+function calloutServer(path: string) {
+  listing.paths.push(path);
+  const params = new URL(path, 'http://local').searchParams;
+  const q = (params.get('q') ?? '').toLowerCase();
+  const statuses = params.getAll('statuses');
+  const page = Number(params.get('page'));
+  const size = Number(params.get('size'));
+  const matches = listing.rows.filter(c => !q || statuses.includes(c.status)
+    || [c.service_code, c.title, c.service_type, c.location].filter(Boolean).join(' ').toLowerCase().includes(q));
+  return { items: matches.slice(page * size, page * size + size), page, size, totalItems: matches.length, totalPages: Math.ceil(matches.length / size) };
+}
+
 vi.mock('./api', async original => {
   const actual = await original<typeof import('./api')>();
   return {
     ...actual,
     api: vi.fn(),
-    useData: (path: string, initial: unknown) => ({ data: responses[path] ?? initial, error: '', loading: false }),
+    useData: (path: string, initial: unknown) => ({
+      data: path.startsWith('/callouts?') ? calloutServer(path) : responses[path] ?? initial, error: '', loading: false,
+    }),
   };
 });
 vi.mock('./AnnualPages', () => ({ AnnualEnrollmentPanel: () => <p>Panel anual</p> }));
@@ -30,8 +47,8 @@ const cleaning: Row = {
   status: 'CANCELADA', service_category: 'X',
 };
 
-function renderList(user: Session, history = false) {
-  responses[`/callouts?history=${history}`] = [concert, cleaning];
+function renderList(user: Session, history = false, rows: Row[] = [concert, cleaning]) {
+  listing.rows = rows;
   return render(<MemoryRouter initialEntries={['/callouts']}><Routes>
     <Route path="/callouts" element={<CalloutsPage user={user} history={history}/>}/>
     <Route path="/callouts/:id" element={<p>Detalle abierto</p>}/>
@@ -40,6 +57,8 @@ function renderList(user: Session, history = false) {
 
 beforeEach(() => {
   for (const key of Object.keys(responses)) delete responses[key];
+  listing.rows = [];
+  listing.paths = [];
   vi.mocked(api).mockResolvedValue({});
 });
 
@@ -54,19 +73,50 @@ describe('CalloutsPage: listado de convocatorias', () => {
     expect(screen.getAllByText(/Total: 2\/4 voluntarios/)).toHaveLength(2);
   });
 
-  it('filtra por texto sin distinguir mayúsculas y limpia la búsqueda', async () => {
+  it('filtra por texto en el servidor sin distinguir mayúsculas y limpia la búsqueda', async () => {
     renderList(volunteer);
     await userEvent.type(screen.getByLabelText('Buscar convocatorias'), 'MOLLENDO');
-    expect(screen.queryByText('Guardia de concierto')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Guardia de concierto')).not.toBeInTheDocument());
     expect(screen.getByText('Limpieza de playa')).toBeInTheDocument();
+    expect(listing.paths.at(-1)).toBe('/callouts?history=false&page=0&size=20&q=MOLLENDO');
     await userEvent.click(screen.getByRole('button', { name: 'Limpiar' }));
     expect(screen.getByText('Guardia de concierto')).toBeInTheDocument();
+  });
+
+  it('busca también por la etiqueta visible del estado', async () => {
+    renderList(volunteer);
+    await userEvent.type(screen.getByLabelText('Buscar convocatorias'), 'cancel');
+    await waitFor(() => expect(screen.queryByText('Guardia de concierto')).not.toBeInTheDocument());
+    expect(screen.getByText('Limpieza de playa')).toBeInTheDocument();
+    expect(listing.paths.at(-1)).toContain('statuses=CANCELADA');
   });
 
   it('avisa cuando ninguna convocatoria coincide', async () => {
     renderList(volunteer);
     await userEvent.type(screen.getByLabelText('Buscar convocatorias'), 'inexistente');
-    expect(screen.getByText('No hay convocatorias para mostrar.')).toBeInTheDocument();
+    expect(await screen.findByText('No hay convocatorias para mostrar.')).toBeInTheDocument();
+  });
+
+  it('pagina el listado y vuelve a la primera página al buscar', async () => {
+    const many = Array.from({ length: 45 }, (_, i) => ({ ...concert, id: `c${i}`, title: `Servicio ${i}`, location: i % 2 ? 'Cayma' : 'Yanahuara' }));
+    renderList(volunteer, false, many);
+    expect(screen.getByText('Página 1 de 3 · 45 convocatorias')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '← Anterior' })).toBeDisabled();
+    expect(screen.getByText('Servicio 0')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente →' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Siguiente →' }));
+    expect(screen.getByText('Página 3 de 3 · 45 convocatorias')).toBeInTheDocument();
+    expect(screen.getByText('Servicio 40')).toBeInTheDocument();
+    expect(screen.queryByText('Servicio 0')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Siguiente →' })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Buscar convocatorias'), 'cayma');
+    expect(await screen.findByText('Página 1 de 2 · 22 convocatorias')).toBeInTheDocument();
+    expect(listing.paths.at(-1)).toBe('/callouts?history=false&page=0&size=20&q=cayma');
+  });
+
+  it('no muestra paginación cuando todo cabe en una página', () => {
+    renderList(volunteer);
+    expect(screen.queryByRole('navigation', { name: 'Paginación de convocatorias' })).not.toBeInTheDocument();
   });
 
   it('solo jefatura puede abrir el formulario de nueva convocatoria, y no en el historial', () => {

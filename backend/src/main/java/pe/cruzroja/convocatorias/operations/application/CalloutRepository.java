@@ -4,18 +4,18 @@ import java.time.*;
 import java.util.*;
 import pe.cruzroja.convocatorias.operations.domain.*;
 
-public interface CalloutRepository {
+public interface CalloutRepository extends CalloutFacts {
     Map<String, Object> snapshot(UUID id, boolean lock);
 
     Map<String, Object> view(UUID id);
 
-    List<Map<String, Object>> views();
+    /** Página filtrada por historial, visibilidad y búsqueda; orden estable por inicio e id. */
+    CalloutPage page(CalloutQuery query);
 
     List<Map<String, Object>> schedule(LocalDate day, UUID volunteer);
 
-    List<Callout.Member> members(UUID id);
-
-    Participant participant(UUID id);
+    /** Equipos confirmados de varias convocatorias en una sola lectura; incluye listas vacías. */
+    Map<UUID, List<Callout.Member>> membersByCallout(Collection<UUID> callouts);
 
     boolean overlaps(UUID callout, UUID volunteer, LocalDateTime start, LocalDateTime end);
 
@@ -24,6 +24,9 @@ public interface CalloutRepository {
     List<String> replacementPositions(UUID callout);
 
     String responsiblePhone(UUID callout, UUID volunteer);
+
+    /** Teléfono del responsable confirmado de cada convocatoria que lo tenga registrado. */
+    Map<UUID, String> responsiblePhones(Collection<UUID> callouts);
 
     List<UUID> activeUsers();
 
@@ -35,7 +38,8 @@ public interface CalloutRepository {
 
     void generatedCode(UUID id, ServiceCode code);
 
-    boolean annualEligible(UUID volunteer, int year);
+    /** Elegibilidad anual para varios años en una sola lectura. */
+    Map<Integer, Boolean> annualEligibility(UUID volunteer, Collection<Integer> years);
 
     void edit(UUID id, ServicesUseCases.Callout request, String code);
 

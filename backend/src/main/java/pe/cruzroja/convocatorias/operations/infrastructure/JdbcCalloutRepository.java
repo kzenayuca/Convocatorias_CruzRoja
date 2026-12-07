@@ -3,6 +3,7 @@ package pe.cruzroja.convocatorias.operations.infrastructure;
 import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import pe.cruzroja.convocatorias.operations.application.*;
 import pe.cruzroja.convocatorias.operations.domain.*;
 import pe.cruzroja.convocatorias.shared.infrastructure.JdbcSupport;
@@ -23,6 +24,41 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
         FROM callouts c LEFT JOIN users u ON u.id=c.responsible_id
         """;
 
+    /** Gestión: misma regla que {@code CalloutWorkflow.canEdit} para el responsable graduado. */
+    private static final String MANAGED =
+            "(c.responsible_id=? AND EXISTS(SELECT 1 FROM enrollments r WHERE r.callout_id=c.id"
+                    + " AND r.volunteer_id=? AND r.position='RESPONSABLE'"
+                    + " AND r.status='CONFIRMADA'))";
+
+    /** Historial: misma regla que {@link #attended(UUID, UUID)}. */
+    private static final String ATTENDED =
+            "EXISTS(SELECT 1 FROM attendance_records a WHERE a.callout_id=c.id"
+                    + " AND a.volunteer_id=? AND a.check_in IS NOT NULL)";
+
+    /**
+     * Vigentes: publicada y {@code CalloutWorkflow.compatible}. Un voluntario activo siempre
+     * califica para GRADUADO (graduado) o FORMACION (no graduado), que no exigen cupo; por eso la
+     * compatibilidad se reduce a cuenta activa, ciclo anual del año del servicio y ausencia de
+     * cruce con {@link #overlaps}.
+     */
+    private static final String PUBLISHED_COMPATIBLE =
+            "c.status IN ('ABIERTA','CERRADA')"
+                    + " AND EXISTS(SELECT 1 FROM users v"
+                    + " JOIN volunteer_profiles vp ON vp.user_id=v.id"
+                    + " WHERE v.id=? AND v.status='ACTIVO' AND v.role='VOLUNTARIO'"
+                    + " AND (NOT v.graduated OR EXISTS(SELECT 1 FROM annual_enrollments ae"
+                    + " WHERE ae.user_id=v.id"
+                    + " AND ae.year=CAST(EXTRACT(YEAR FROM c.start_at) AS INTEGER))))"
+                    + " AND NOT EXISTS(SELECT 1 FROM enrollments oe"
+                    + " JOIN callouts o ON o.id=oe.callout_id"
+                    + " WHERE oe.volunteer_id=? AND oe.status='CONFIRMADA'"
+                    + " AND o.status<>'CANCELADA' AND o.id<>c.id"
+                    + " AND o.start_at<c.end_at AND o.end_at>c.start_at)";
+
+    private static final String SEARCHABLE =
+            "lower(concat_ws(' ',c.service_code,c.title,c.service_type,c.location))"
+                    + " LIKE ? ESCAPE '\\'";
+
     public Map<String, Object> snapshot(UUID id, boolean lock) {
         return row(
                 "SELECT " + FIELDS + " FROM callouts WHERE id=?" + (lock ? " FOR UPDATE" : ""), id);
@@ -32,8 +68,61 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
         return row(VIEW + " WHERE c.id=?", id);
     }
 
-    public List<Map<String, Object>> views() {
-        return rows(VIEW + " ORDER BY c.start_at,c.id");
+    public CalloutPage page(CalloutQuery query) {
+        var args = new ArrayList<Object>();
+        String where = listingFilter(query, args);
+        String count = "SELECT count(*) FROM callouts c" + where;
+        long total = requiredScalar(count, Long.class, args.toArray());
+        if (total == 0 || query.offset() >= total)
+            return CalloutPage.of(List.of(), query.page(), query.size(), total);
+        args.add(query.size());
+        args.add(query.offset());
+        var items =
+                rows(VIEW + where + " ORDER BY c.start_at,c.id LIMIT ? OFFSET ?", args.toArray());
+        return CalloutPage.of(items, query.page(), query.size(), total);
+    }
+
+    private static String listingFilter(CalloutQuery query, List<Object> args) {
+        var sql = new StringBuilder(query.history() ? " WHERE c.end_at<=?" : " WHERE c.end_at>?");
+        args.add(query.now());
+        var viewer = query.viewer();
+        if (!viewer.chief()) {
+            sql.append(" AND (");
+            if (viewer.responsibleCandidate()) {
+                sql.append(MANAGED).append(" OR ");
+                args.add(viewer.id());
+                args.add(viewer.id());
+            }
+            if (query.history()) {
+                sql.append(ATTENDED);
+                args.add(viewer.id());
+            } else {
+                sql.append('(').append(PUBLISHED_COMPATIBLE).append(')');
+                args.add(viewer.id());
+                args.add(viewer.id());
+            }
+            sql.append(')');
+        }
+        if (query.search() != null) {
+            sql.append(" AND (").append(SEARCHABLE);
+            args.add("%" + escapeLike(query.search()) + "%");
+            if (!query.statuses().isEmpty()) {
+                sql.append(" OR c.status IN (")
+                        .append(placeholders(query.statuses().size()))
+                        .append(')');
+                query.statuses().stream().map(Enum::name).sorted().forEach(args::add);
+            }
+            sql.append(')');
+        }
+        return sql.toString();
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    private static String placeholders(int count) {
+        return String.join(",", Collections.nCopies(count, "?"));
     }
 
     public List<Map<String, Object>> schedule(LocalDate day, UUID user) {
@@ -63,6 +152,27 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
                         new Callout.Member(
                                 r.getObject(1, UUID.class), r.getString(2), r.getBoolean(3)),
                 id);
+    }
+
+    public Map<UUID, List<Callout.Member>> membersByCallout(Collection<UUID> callouts) {
+        var teams = new LinkedHashMap<UUID, List<Callout.Member>>();
+        if (callouts.isEmpty()) return teams;
+        callouts.forEach(id -> teams.put(id, new ArrayList<>()));
+        db.query(
+                "SELECT e.callout_id,e.volunteer_id,e.position,u.graduated FROM enrollments e JOIN users u ON u.id=e.volunteer_id WHERE e.callout_id IN ("
+                        + placeholders(callouts.size())
+                        + ") AND e.status='CONFIRMADA'",
+                (RowCallbackHandler)
+                        r ->
+                                teams.get(r.getObject(1, UUID.class))
+                                        .add(
+                                                new Callout.Member(
+                                                        r.getObject(2, UUID.class),
+                                                        r.getString(3),
+                                                        r.getBoolean(4))),
+                callouts.toArray());
+        teams.replaceAll((id, team) -> List.copyOf(team));
+        return teams;
     }
 
     public Participant participant(UUID id) {
@@ -118,6 +228,19 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
                 .orElse(null);
     }
 
+    public Map<UUID, String> responsiblePhones(Collection<UUID> callouts) {
+        var phones = new LinkedHashMap<UUID, String>();
+        if (callouts.isEmpty()) return phones;
+        db.query(
+                "SELECT c.id,p.phone FROM callouts c JOIN enrollments e ON e.callout_id=c.id AND e.volunteer_id=c.responsible_id JOIN volunteer_profiles p ON p.user_id=c.responsible_id WHERE c.id IN ("
+                        + placeholders(callouts.size())
+                        + ") AND e.position='RESPONSABLE' AND e.status='CONFIRMADA' AND p.phone IS NOT NULL",
+                (RowCallbackHandler)
+                        r -> phones.putIfAbsent(r.getObject(1, UUID.class), r.getString(2)),
+                callouts.toArray());
+        return phones;
+    }
+
     public List<UUID> activeUsers() {
         return db.queryForList("SELECT id FROM users WHERE status='ACTIVO'", UUID.class);
     }
@@ -128,6 +251,21 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
                 Boolean.class,
                 year,
                 user);
+    }
+
+    public Map<Integer, Boolean> annualEligibility(UUID user, Collection<Integer> years) {
+        var eligibility = new HashMap<Integer, Boolean>();
+        if (years.isEmpty()) return eligibility;
+        var args = new ArrayList<Object>(years);
+        args.add(user);
+        db.query(
+                "SELECT y.year,NOT u.graduated OR EXISTS(SELECT 1 FROM annual_enrollments a WHERE a.user_id=u.id AND a.year=y.year) FROM (VALUES "
+                        + String.join(",", Collections.nCopies(years.size(), "(CAST(? AS INTEGER))"))
+                        + ") AS y(year) CROSS JOIN users u WHERE u.id=?",
+                (RowCallbackHandler)
+                        r -> eligibility.put(r.getInt(1), r.getBoolean(2)),
+                args.toArray());
+        return eligibility;
     }
 
     public int nextCodeSequence(String category, int year) {

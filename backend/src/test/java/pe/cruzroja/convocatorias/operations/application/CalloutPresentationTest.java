@@ -26,6 +26,7 @@ class CalloutPresentationTest {
     @BeforeEach
     void actor() {
         when(context.actor()).thenReturn(new Actor(user, "VOLUNTARIO", false));
+        when(workflow.reading(any())).thenReturn(workflow);
     }
 
     @ParameterizedTest
@@ -53,6 +54,7 @@ class CalloutPresentationTest {
         callout.put("responsible_id", responsible);
         presentation.present(callout);
         verify(repository, never()).responsiblePhone(any(), any());
+        verify(repository, never()).responsiblePhones(anyCollection());
     }
 
     @Test
@@ -62,8 +64,10 @@ class CalloutPresentationTest {
         var enrollment =
                 Map.<String, Object>of(
                         "id", user, "status", "CONFIRMADA", "position", "SOCORRISTA");
-        when(enrollments.byUser(calloutId, user, false)).thenReturn(List.of(enrollment));
-        when(repository.responsiblePhone(calloutId, responsible)).thenReturn("900000001");
+        when(enrollments.byUserInCallouts(List.of(calloutId), user))
+                .thenReturn(Map.of(calloutId, List.of(enrollment)));
+        when(repository.responsiblePhones(List.of(calloutId)))
+                .thenReturn(Map.of(calloutId, "900000001"));
         presentation.present(callout);
         assertEquals("900000001", callout.get("contact"));
         assertEquals(enrollment, callout.get("my_enrollment"));

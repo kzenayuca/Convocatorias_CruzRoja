@@ -24,3 +24,4 @@ button:disabled{opacity:.55;cursor:not-allowed}
 .request-highlight { outline: 2px solid #cf1638; outline-offset: 4px; scroll-margin-top: 110px; }
 
 .status-message { display: block; margin-block: 1em; }
+.pagination{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;margin:26px 0 8px;color:#5f6d65;font-size:.9rem}.pagination .button:disabled{opacity:.45;cursor:not-allowed;transform:none}
