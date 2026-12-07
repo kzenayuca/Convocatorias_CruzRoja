@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, changed, Row, useData } from './api';
+import { api, Row, useData } from './api';
 import { ErrorNotice, saveSucceeded } from './components';
 
 export function JustificationForm({ path, replacement = false }: Readonly<{ path: string; replacement?: boolean }>) {
@@ -15,7 +15,7 @@ export function JustificationForm({ path, replacement = false }: Readonly<{ path
       if (replacement && chiefSearch) data.delete('proposedReplacementName');
       if (!file?.size) data.delete('file');
       else if (file.size > 10 * 1024 * 1024) throw new Error('La evidencia admite como máximo 10 MB.');
-      await api(path, 'POST', data); saveSucceeded(form, 'Solicitud enviada a Jefatura.'); setSaved(true); changed();
+      await api(path, 'POST', data); saveSucceeded(form, 'Solicitud enviada a Jefatura.'); setSaved(true);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }}>
     {replacement && <><p><b>Motivo: reemplazo.</b> Puedes presentar a la persona que conseguiste o solicitar que Jefatura la busque. En ambos casos, Jefatura verifica y confirma; conservas tu plaza hasta entonces.</p><label className="requirement"><input type="checkbox" checked={chiefSearch} onChange={e => setChiefSearch(e.target.checked)}/>Solicito que Jefatura busque y asigne al reemplazo</label>{!chiefSearch && <label className="field">Nombre completo de la persona propuesta como reemplazo<input name="proposedReplacementName" required maxLength={281} placeholder="Nombres y apellidos"/></label>}</>}
@@ -37,7 +37,7 @@ export function ReplacementResolution({ request }: Readonly<{ request: Row }>) {
     e.preventDefault(); const form = e.currentTarget; const values = new FormData(form); setBusy(true); setError('');
     try {
       await api(`/justifications/${request.id}/replacement-resolution`, 'POST', { approved: decision === 'APROBAR', comment: values.get('comment'), replacementUserId: decision === 'APROBAR' ? selected : null, requirementsVerified: decision === 'APROBAR' && verified });
-      saveSucceeded(form, 'Decisión registrada y notificada a la persona.'); changed();
+      saveSucceeded(form, 'Decisión registrada y notificada a la persona.');
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }}>
     <h3>Asignación y resolución · solo Jefatura</h3>

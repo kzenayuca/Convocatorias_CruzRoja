@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { api, changed, Row } from './api';
+import { api, Row } from './api';
 
 /** Cierra solo después del éxito; los datos/error permanecen disponibles para reabrir. */
 export function saveSucceeded(origin: HTMLElement, message = 'Guardado correctamente.') {
@@ -61,7 +61,7 @@ export function Action({ path, body = {}, children, method = 'POST' }: Readonly<
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   return <span><button className="button secondary" disabled={busy} onClick={async event => {
     const eventOrigin = event.currentTarget; setBusy(true); setError('');
-    try { await api(path, method, body); saveSucceeded(eventOrigin); changed(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
+    try { await api(path, method, body); saveSucceeded(eventOrigin); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }}>{busy ? 'Guardando…' : children}</button><ErrorNotice message={error}/></span>;
 }
 export type Field = { name: string; label: string; type?: string; options?: (string | { value: string; label: string })[]; optional?: boolean; min?: number; max?: number; step?: string };
@@ -71,7 +71,7 @@ export function DataForm({ fields, initial = {}, submit, label = 'Guardar', onSa
     event.preventDefault(); const form = event.currentTarget; const values: Row = Object.fromEntries(new FormData(form));
     fields.forEach(f => { if (f.type === 'number') values[f.name] = values[f.name] === '' ? null : Number(values[f.name]); });
     setBusy(true); setError(''); setSuccess('');
-    try { await submit(values); saveSucceeded(form); onSaved?.(); changed(); setSuccess('Guardado correctamente.'); }
+    try { await submit(values); saveSucceeded(form); onSaved?.(); setSuccess('Guardado correctamente.'); }
     catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
   return <form className="card flow-form" onSubmit={onSubmit}>
