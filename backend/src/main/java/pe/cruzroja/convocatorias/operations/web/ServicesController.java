@@ -6,10 +6,13 @@ import java.util.*;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import pe.cruzroja.convocatorias.operations.application.CalloutPage;
+import pe.cruzroja.convocatorias.operations.application.CalloutQuery;
 import pe.cruzroja.convocatorias.operations.application.ResponsibleManagement.Responsible;
 import pe.cruzroja.convocatorias.operations.application.ResponsibleManagement.ResponsibleChange;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Callout;
+import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.CalloutSearch;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Operation;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Review;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases.Status;
@@ -69,10 +72,22 @@ public class ServicesController {
         this.useCases = useCases;
     }
 
+    /**
+     * Listado paginado. {@code q} busca en código, título, tipo y lugar; {@code statuses} agrega
+     * las convocatorias cuyo estado coincide con la etiqueta buscada en el cliente.
+     */
     @GetMapping("/callouts")
-    public List<Map<String, Object>> callouts(
-            @RequestParam(defaultValue = "false") boolean history) {
-        return useCases.callouts(history);
+    public CalloutPage callouts(
+            @RequestParam(defaultValue = "false") boolean history,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "" + CalloutQuery.DEFAULT_SIZE) int size,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) List<String> statuses) {
+        var parsed = new LinkedHashSet<CalloutStatus>();
+        if (statuses != null)
+            for (var status : statuses)
+                if (!status.isBlank()) parsed.add(CalloutStatus.parse(status.trim()));
+        return useCases.callouts(new CalloutSearch(history, q, parsed, page, size));
     }
 
     @GetMapping("/callouts/{id}")

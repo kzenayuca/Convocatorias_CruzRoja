@@ -24,15 +24,35 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
             List.of(RESPONSABLE, "SOCORRISTA", GRADUADO, FORMACION, RADIOPERADOR, PILOTO);
     private final CalloutRepository repository;
     private final EnrollmentRepository enrollments;
+    private final CalloutFacts facts;
+    private final ExecutionContext context;
+    private final NotificationPublisher notifications;
 
     public CalloutWorkflow(
             CalloutRepository repository,
             EnrollmentRepository enrollments,
             ExecutionContext context,
             NotificationPublisher notifications) {
+        this(repository, enrollments, repository, context, notifications);
+    }
+
+    private CalloutWorkflow(
+            CalloutRepository repository,
+            EnrollmentRepository enrollments,
+            CalloutFacts facts,
+            ExecutionContext context,
+            NotificationPublisher notifications) {
         super(context, notifications);
         this.repository = repository;
         this.enrollments = enrollments;
+        this.facts = facts;
+        this.context = context;
+        this.notifications = notifications;
+    }
+
+    /** Mismas reglas evaluadas sobre lecturas ya cargadas, por ejemplo, por página. */
+    public CalloutWorkflow reading(CalloutFacts preloaded) {
+        return new CalloutWorkflow(repository, enrollments, preloaded, context, notifications);
     }
 
     public Map<String, Object> locked(UUID id) {
@@ -53,7 +73,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
                         capacity(c, GRADUADO),
                         capacity(c, RADIOPERADOR),
                         capacity(c, PILOTO)),
-                repository.members(id(c, "id")));
+                facts.members(id(c, "id")));
     }
 
     public boolean canEdit(Map<String, Object> c) {
@@ -61,7 +81,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
                 || actor().graduated()
                         && actor().role().equals("VOLUNTARIO")
                         && actor().id().equals(c.get(RESPONSIBLE_ID))
-                        && repository.members(id(c, "id")).stream()
+                        && facts.members(id(c, "id")).stream()
                                 .anyMatch(
                                         m ->
                                                 m.volunteer().equals(actor().id())
@@ -106,7 +126,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
                 + ((Number) c.get("radio_slots")).intValue()
                 + ((Number) c.get("pilot_slots")).intValue()
                 + (int)
-                        repository.members(id(c, "id")).stream()
+                        facts.members(id(c, "id")).stream()
                                 .filter(m -> m.position().equals(RESPONSABLE))
                                 .count();
     }
@@ -125,7 +145,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
     }
 
     public boolean canAdmit(Map<String, Object> c, UUID user, String position, UUID replacing) {
-        return model(c).canAdmit(repository.participant(user).graduated(), position, replacing);
+        return model(c).canAdmit(facts.participant(user).graduated(), position, replacing);
     }
 
     public boolean complete(Map<String, Object> c) {
@@ -135,8 +155,8 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
     public boolean qualified(Map<String, Object> c, UUID user, String p) {
         return AVAILABLE_POSITIONS.contains(p)
                 && (Set.of(GRADUADO, FORMACION).contains(p) || capacity(c, p) > 0)
-                && repository.participant(user).qualified(p)
-                && repository.annualEligible(user, time(c, START_AT).getYear());
+                && facts.participant(user).qualified(p)
+                && facts.annualEligible(user, time(c, START_AT).getYear());
     }
 
     public boolean overlap(Map<String, Object> c, UUID user) {

@@ -8,6 +8,7 @@ import {
   canAssignDirectly, canEditCallout, canEnroll, canReviewEnrollment, enrollmentStatusLabel, isChief, parseRequirements, reviewDecisions,
 } from './callouts/calloutRules';
 import { CalloutHero, EnrollmentSection, ServiceInformation } from './callouts/CalloutDetailSections';
+import { calloutListPath, type CalloutPage, EMPTY_CALLOUT_PAGE } from './callouts/calloutListing';
 
 export { positionNames } from './callouts/calloutLabels';
 const DEFAULT_CATEGORY = 'I';
@@ -69,18 +70,31 @@ const NEW_CALLOUT_DEFAULTS: Row = {
   serviceType: 'Apoyo Salud',
 };
 
-function matchesCalloutQuery(callout: Row, query: string) {
-  const searchable = `${callout.service_code ?? ''} ${callout.title} ${callout.service_type} ${callout.location} ${statusLabel(callout.status)}`;
-  return searchable.toLowerCase().includes(query.toLowerCase());
-}
+const SEARCH_DELAY_MS = 300;
 
 export function CalloutsPage({ user, history = false }: Readonly<{ user: Session; history?: boolean }>) {
-  const { data, error, loading } = useData<Row[]>(`/callouts?history=${history}`, []);
   const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const listing = `${history}|${search}`;
+  const [paging, setPaging] = useState({ listing, page: 0 });
+  const page = paging.listing === listing ? paging.page : 0;
+  const { data, error, loading } = useData<CalloutPage>(calloutListPath(history, search, page), EMPTY_CALLOUT_PAGE);
+  const callouts = data.items ?? [];
   const [creating, setCreating] = useState(false);
-  const filtered = data.filter(callout => matchesCalloutQuery(callout, query));
   const canCreate = manager(user) && !history;
   const showAnnualEnrollment = !history && user.role === 'VOLUNTARIO' && user.graduated;
+
+  useEffect(() => {
+    const timer = globalThis.setTimeout(() => setSearch(query), SEARCH_DELAY_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [query]);
+  useEffect(() => {
+    // Si la última página quedó vacía tras un cambio, volver a la última con resultados.
+    if (!loading && page > 0 && data.totalPages > 0 && page >= data.totalPages) setPaging({ listing, page: data.totalPages - 1 });
+  }, [loading, page, data.totalPages, listing]);
+
+  const goTo = (next: number) => setPaging({ listing, page: next });
+  const clear = () => { setQuery(''); setSearch(''); };
 
   return (
     <>
@@ -97,13 +111,25 @@ export function CalloutsPage({ user, history = false }: Readonly<{ user: Session
       {showAnnualEnrollment && <AnnualEnrollmentPanel/>}
       <div className="toolbar">
         <input aria-label="Buscar convocatorias" placeholder="Código, actividad, tipo o lugar…" value={query} onChange={e => setQuery(e.target.value)}/>
-        <button type="button" className="button secondary" onClick={() => setQuery('')}>Limpiar</button>
+        <button type="button" className="button secondary" onClick={clear}>Limpiar</button>
       </div>
       <div className="callout-grid">
-        {filtered.map(callout => <CalloutCard key={callout.id} callout={callout}/>)}
+        {callouts.map(callout => <CalloutCard key={callout.id} callout={callout}/>)}
       </div>
-      {!loading && filtered.length === 0 && <div className="empty">No hay convocatorias para mostrar.</div>}
+      {!loading && callouts.length === 0 && <div className="empty">No hay convocatorias para mostrar.</div>}
+      <Pagination page={page} totalPages={data.totalPages} totalItems={data.totalItems} onChange={goTo}/>
     </>
+  );
+}
+
+function Pagination({ page, totalPages, totalItems, onChange }: Readonly<{ page: number; totalPages: number; totalItems: number; onChange: (page: number) => void }>) {
+  if (totalPages <= 1) return null;
+  return (
+    <nav className="pagination" aria-label="Paginación de convocatorias">
+      <button type="button" className="button secondary small" disabled={page === 0} onClick={() => onChange(page - 1)}>← Anterior</button>
+      <span aria-live="polite">Página {page + 1} de {totalPages} · {totalItems} convocatorias</span>
+      <button type="button" className="button secondary small" disabled={page + 1 >= totalPages} onClick={() => onChange(page + 1)}>Siguiente →</button>
+    </nav>
   );
 }
 

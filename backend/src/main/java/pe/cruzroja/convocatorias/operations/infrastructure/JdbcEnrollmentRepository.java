@@ -23,6 +23,22 @@ public class JdbcEnrollmentRepository extends JdbcSupport implements EnrollmentR
                 user);
     }
 
+    public Map<UUID, List<Map<String, Object>>> byUserInCallouts(
+            Collection<UUID> callouts, UUID user) {
+        var own = new LinkedHashMap<UUID, List<Map<String, Object>>>();
+        if (callouts.isEmpty()) return own;
+        var args = new ArrayList<Object>(callouts);
+        args.add(user);
+        for (var row :
+                rows(
+                        "SELECT * FROM enrollments WHERE callout_id IN ("
+                                + String.join(",", Collections.nCopies(callouts.size(), "?"))
+                                + ") AND volunteer_id=?",
+                        args.toArray()))
+            own.computeIfAbsent((UUID) row.get("callout_id"), id -> new ArrayList<>()).add(row);
+        return own;
+    }
+
     public void lockVolunteer(UUID user) {
         row("SELECT user_id FROM volunteer_profiles WHERE user_id=? FOR UPDATE", user);
     }
