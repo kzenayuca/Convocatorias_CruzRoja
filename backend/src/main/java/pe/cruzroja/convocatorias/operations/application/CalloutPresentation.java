@@ -116,9 +116,7 @@ public class CalloutPresentation extends UseCaseSupport {
     }
 
     private String contact(
-            Map<String, Object> callout,
-            List<Map<String, Object>> own,
-            Map<UUID, String> phones) {
+            Map<String, Object> callout, List<Map<String, Object>> own, Map<UUID, String> phones) {
         String phone = canSeeContact(own) ? phones.get(id(callout, "id")) : null;
         return phone != null && !phone.isBlank() ? phone : "Consultar a jefatura";
     }

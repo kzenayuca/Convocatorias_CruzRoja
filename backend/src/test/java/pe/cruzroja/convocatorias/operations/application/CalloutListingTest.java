@@ -58,15 +58,13 @@ class CalloutListingTest {
         actor("VOLUNTARIO", true);
         var id = UUID.randomUUID();
         var member = new Callout.Member(user, "RESPONSABLE", true);
-        when(repository.membersByCallout(anyCollection()))
-                .thenReturn(Map.of(id, List.of(member)));
+        when(repository.membersByCallout(anyCollection())).thenReturn(Map.of(id, List.of(member)));
         when(repository.participant(user))
                 .thenReturn(new Participant(true, true, true, true, false));
         when(repository.annualEligibility(eq(user), anyCollection()))
                 .thenReturn(Map.of(2030, true));
         var own =
-                Map.<String, Object>of(
-                        "id", id, "status", "CONFIRMADA", "position", "RESPONSABLE");
+                Map.<String, Object>of("id", id, "status", "CONFIRMADA", "position", "RESPONSABLE");
         when(enrollments.byUserInCallouts(List.of(id), user)).thenReturn(Map.of(id, List.of(own)));
         when(repository.responsiblePhones(List.of(id))).thenReturn(Map.of(id, "900000004"));
         var callout = callout(id, 1);

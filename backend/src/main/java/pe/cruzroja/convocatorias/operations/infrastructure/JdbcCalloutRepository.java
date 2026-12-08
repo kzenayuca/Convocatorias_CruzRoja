@@ -260,10 +260,10 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
         args.add(user);
         db.query(
                 "SELECT y.year,NOT u.graduated OR EXISTS(SELECT 1 FROM annual_enrollments a WHERE a.user_id=u.id AND a.year=y.year) FROM (VALUES "
-                        + String.join(",", Collections.nCopies(years.size(), "(CAST(? AS INTEGER))"))
+                        + String.join(
+                                ",", Collections.nCopies(years.size(), "(CAST(? AS INTEGER))"))
                         + ") AS y(year) CROSS JOIN users u WHERE u.id=?",
-                (RowCallbackHandler)
-                        r -> eligibility.put(r.getInt(1), r.getBoolean(2)),
+                (RowCallbackHandler) r -> eligibility.put(r.getInt(1), r.getBoolean(2)),
                 args.toArray());
         return eligibility;
     }
