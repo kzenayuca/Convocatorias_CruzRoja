@@ -2,10 +2,11 @@ import React from 'react';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Action, DataForm, PdfDownload, SaveFeedback, saveSucceeded } from '../components';
-import { api, useData } from '../api';
+import { api, queries, useData } from '../api';
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn());
+  queries.clear();
 });
 
 describe('useData: comportamiento previo a la refactorización', () => {
@@ -25,12 +26,13 @@ describe('useData: comportamiento previo a la refactorización', () => {
     expect(result.current.error).toBe('Sin conexión');
   });
 
-  it('refresca al recibir data-changed', async () => {
-    vi.mocked(fetch).mockImplementation(async () => Response.json([]));
-    renderHook(() => useData('/items', []));
+  it('relee la ruta cuando una escritura la afecta', async () => {
+    vi.mocked(fetch).mockImplementation(async input =>
+      String(input).endsWith('/auth/csrf') ? Response.json({ token: 't', headerName: 'X-CSRF' }) : Response.json([]));
+    renderHook(() => useData('/notifications', []));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    act(() => window.dispatchEvent(new Event('data-changed')));
-    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await act(async () => { await api('/notifications/1/read', 'POST'); });
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/v1/notifications')).toHaveLength(2));
   });
 
   it('ignora la respuesta anterior al cambiar de ruta', async () => {
@@ -99,7 +101,8 @@ describe('formularios y acciones compartidos', () => {
       await waitFor(() => expect(submit).toHaveBeenCalledWith({ hours: 2 }));
       expect(await screen.findByRole('status')).toHaveTextContent('Guardado correctamente.');
       expect(screen.getByText('Editar').closest('details')).not.toHaveAttribute('open');
-      expect(changed).toHaveBeenCalledOnce();
+      // La invalidación la hace api() por recurso; el formulario ya no emite el evento global.
+      expect(changed).not.toHaveBeenCalled();
     } finally {
       window.removeEventListener('data-changed', changed);
     }
