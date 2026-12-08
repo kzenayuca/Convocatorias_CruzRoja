@@ -26,6 +26,33 @@ describe('mapa de invalidación', () => {
     expect(findRule(method, path)).toBeDefined();
   });
 
+  /** Escrituras cuya misma ruta (o su listado) también se lee con GET en la interfaz. */
+  const SAME_RESOURCE: [string, string, string][] = [
+    ['POST', '/profile/changes', '/profile/changes'],
+    ['POST', '/profile/annual-enrollments', '/profile/annual-enrollments'],
+    ['POST', '/users/u1/annual-enrollments', '/users/u1/annual-enrollments'],
+    ['POST', '/users/u1/changes', '/users/changes'],
+    ['PUT', '/users/u1', '/users'],
+    ['PUT', '/administration', '/administration'],
+    ['POST', '/callouts', '/callouts?history=false&page=0&size=20'],
+    ['PUT', '/callouts/c1', '/callouts/c1'],
+    ['POST', '/callouts/c1/enrollments', '/callouts/c1/enrollments'],
+    ['POST', '/callouts/c1/materials', '/callouts/c1/materials'],
+    ['POST', '/callouts/c1/photo', '/callouts/c1/photo'],
+    ['POST', '/callouts/c1/photo', '/profile/photos'],
+    ['PUT', '/callouts/c1/responsible', '/callouts/c1/responsible/history'],
+    ['POST', '/attendance/a1/justifications', '/justifications'],
+    ['POST', '/attendance/a1/justifications', '/attendance'],
+    ['POST', '/attendance-reviews/r1/resolve', '/attendance-reviews/r1'],
+    ['POST', '/justifications/j1/resolve', '/justifications/j1'],
+    ['POST', '/reports/approve?month=2026-12', '/reports/status?month=2026-12'],
+    ['POST', '/notifications/n1/read', '/notifications'],
+  ];
+
+  it.each(SAME_RESOURCE)('%s %s relee %s', (method, path, read) => {
+    expect(affects(method, path)(read)).toBe(true);
+  });
+
   it('las lecturas nunca invalidan', () => {
     expect(affects('GET', '/notifications')('/notifications')).toBe(false);
   });

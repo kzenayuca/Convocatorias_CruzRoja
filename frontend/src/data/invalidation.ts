@@ -29,7 +29,7 @@ export const MUTATION_RULES: readonly Rule[] = [
 
   rule('PUT', '/profile/phone', () => [PROFILE]),
   rule('POST', '/profile/changes', () => [PROFILE, '/profile/changes']),
-  rule('POST', '/profile/annual-enrollments', () => [PROFILE, ATTENDANCE, ANY_CALLOUT, NOTIFICATIONS]),
+  rule('POST', '/profile/annual-enrollments', () => [PROFILE, '/profile/annual-enrollments', ATTENDANCE, ANY_CALLOUT, NOTIFICATIONS]),
   rule('POST', '/users/:id/annual-enrollments', () => [USERS, REPORTS]),
   rule('POST', '/users/:id/changes', () => [USERS, PROFILE_REQUESTS]),
   rule('PUT', '/users/:id', () => [USERS, PROFILE_REQUESTS, REPORTS]),
@@ -46,7 +46,7 @@ export const MUTATION_RULES: readonly Rule[] = [
   rule('POST', '/callouts/:id/enrollments', id => [callout(id), CALLOUT_LIST, SCHEDULE, MY_ENROLLMENTS, NOTIFICATIONS]),
   rule('POST', '/callouts/:id/assignments', id => [callout(id), CALLOUT_LIST, SCHEDULE, NOTIFICATIONS]),
   rule('POST', '/callouts/:id/operation', id => [callout(id), CALLOUT_LIST, SCHEDULE, MY_ENROLLMENTS, ATTENDANCE, REPORTS, NOTIFICATIONS]),
-  rule('POST', '/callouts/:id/photo', id => [callout(id), CALLOUT_LIST]),
+  rule('POST', '/callouts/:id/photo', id => [callout(id), CALLOUT_LIST, '/profile/photos']),
   rule('POST', '/callouts/:id/materials', id => [`${callout(id)}/materials`]),
   rule('POST', '/materials/:id/handover', () => ['/callouts/*/materials']),
 
@@ -55,7 +55,7 @@ export const MUTATION_RULES: readonly Rule[] = [
   rule('POST', '/enrollments/:id/mark', () => [MY_ENROLLMENTS, ANY_CALLOUT, ATTENDANCE]),
   rule('POST', '/enrollments/:id/correction', () => [MY_ENROLLMENTS, '/attendance-reviews', ANY_CALLOUT]),
   rule('POST', '/attendance/:id/confirm', () => [ANY_CALLOUT, ATTENDANCE, MY_ENROLLMENTS, REPORTS, NOTIFICATIONS]),
-  rule('POST', '/attendance/:id/justifications', () => [JUSTIFICATIONS, MY_ENROLLMENTS, NOTIFICATIONS]),
+  rule('POST', '/attendance/:id/justifications', () => [JUSTIFICATIONS, MY_ENROLLMENTS, ATTENDANCE, NOTIFICATIONS]),
   rule('POST', '/attendance-reviews/:id/resolve', id => [`/attendance-reviews/${id}`, ANY_CALLOUT, ATTENDANCE, MY_ENROLLMENTS, REPORTS, NOTIFICATIONS]),
   rule('POST', '/justifications/:id/resolve', () => [JUSTIFICATIONS, ATTENDANCE, MY_ENROLLMENTS, REPORTS, NOTIFICATIONS]),
   rule('POST', '/justifications/:id/replacement-resolution', () => [JUSTIFICATIONS, ANY_CALLOUT, SCHEDULE, MY_ENROLLMENTS, ATTENDANCE, REPORTS, NOTIFICATIONS]),
