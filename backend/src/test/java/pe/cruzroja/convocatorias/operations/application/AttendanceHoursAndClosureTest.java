@@ -13,12 +13,12 @@ import java.time.YearMonth;
 import java.util.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import pe.cruzroja.convocatorias.operations.domain.EnrollmentRepository;
 import pe.cruzroja.convocatorias.shared.application.*;
 
 /**
- * Pruebas de caracterización de horas, graduación, reportes y cierre mensual de asistencia. Fijan
- * el comportamiento actual antes de separar esas responsabilidades (issue #116).
+ * Pruebas de caracterización de horas, graduación, reportes y cierre mensual de asistencia. Se
+ * escribieron contra AttendanceUseCases y se conservan sin cambios en sus verificaciones tras
+ * separar esas responsabilidades (issue #116).
  */
 class AttendanceHoursAndClosureTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2030, 1, 10, 9, 0);
@@ -36,10 +36,10 @@ class AttendanceHoursAndClosureTest {
     private ServiceMaintenance maintenance;
     private GraduationSettings settings;
 
-    private AttendanceUseCases hours;
-    private AttendanceUseCases reports;
-    private AttendanceUseCases closure;
-    private AttendanceUseCases graduation;
+    private AttendanceReportUseCases hours;
+    private AttendanceReportUseCases reports;
+    private MonthlyClosureUseCases closure;
+    private GraduationTracking graduation;
 
     @BeforeEach
     void setUp() {
@@ -56,26 +56,18 @@ class AttendanceHoursAndClosureTest {
         when(userDirectory.userRole(chief)).thenReturn("JEFATURA");
         when(userDirectory.chiefs()).thenReturn(List.of(chief));
 
-        var useCases =
-                new AttendanceUseCases(
-                        new AttendanceUseCases.Repositories(
-                                mock(AttendanceRecordRepository.class),
-                                mock(AttendanceReviewRepository.class),
-                                mock(JustificationRepository.class),
-                                monthlyReports,
-                                userDirectory,
-                                mock(EnrollmentRepository.class),
-                                mock(CalloutRepository.class)),
-                        mock(CalloutWorkflow.class),
-                        maintenance,
-                        ledger,
-                        settings,
-                        mock(ImageInspector.class),
-                        new UseCaseEnvironment(context, notifications));
-        hours = useCases;
-        reports = useCases;
-        closure = useCases;
-        graduation = useCases;
+        var environment = new UseCaseEnvironment(context, notifications);
+        var balances = new AttendanceBalances(monthlyReports, userDirectory, ledger, context);
+        reports =
+                new AttendanceReportUseCases(
+                        balances, monthlyReports, userDirectory, ledger, environment);
+        hours = reports;
+        closure =
+                new MonthlyClosureUseCases(
+                        balances, monthlyReports, userDirectory, maintenance, ledger, environment);
+        graduation =
+                new GraduationTracking(
+                        balances, monthlyReports, userDirectory, settings, environment);
     }
 
     private void actingAs(UUID user, String role) {
