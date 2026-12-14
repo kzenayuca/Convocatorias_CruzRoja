@@ -22,6 +22,10 @@ class CalloutContractTest {
     @Test
     void listAndDetailPreserveFlatJsonAndExplicitNulls() throws Exception {
         var fields = fields();
+        fields.put("description", null);
+        fields.put("location", null);
+        fields.put("requirements", null);
+        fields.put("deadline", null);
         verifyEndpoints(fields, null);
     }
 

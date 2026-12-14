@@ -49,10 +49,10 @@ export function useData<T>(path: string, initial: T) {
 }
 
 export function changed() { globalThis.dispatchEvent(new Event('data-changed')); }
-export const date = (value: string) => value ? new Date(value).toLocaleString('es-PE', { timeZone: 'America/Lima' }) : '—';
+export const date = (value: string | null | undefined) => value ? new Date(value).toLocaleString('es-PE', { timeZone: 'America/Lima' }) : '—';
 export const delay = (minutes: number) => { const seconds = Math.round(Number(minutes) * 60); return `${Math.floor(seconds / 60)} min ${seconds % 60} s`; };
 export const monthNow = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit' }).format(new Date());
-export function localInput(value: string) {
+export function localInput(value: string | null | undefined) {
   if (!value) return '';
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(value)).replace(' ', 'T');
 }

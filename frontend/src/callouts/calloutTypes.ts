@@ -14,12 +14,12 @@ export interface OwnEnrollment {
 export interface CalloutSummary {
   id: string;
   title: string;
-  description: string;
+  description: string | null;
   start_at: string;
   end_at: string;
-  deadline: string;
-  location: string;
-  requirements: string;
+  deadline: string | null;
+  location: string | null;
+  requirements: string | null;
   status: string;
   kind: string;
   area: string;

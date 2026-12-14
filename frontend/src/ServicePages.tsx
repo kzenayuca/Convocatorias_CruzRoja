@@ -377,7 +377,7 @@ function matchesName(person: Row, query: string) {
   return normalizeForSearch(`${person.name} ${person.surnames}`).includes(normalizeForSearch(query));
 }
 
-function AssignmentPanel({ id, requirements }: Readonly<{ id: string; requirements: string }>) {
+function AssignmentPanel({ id, requirements }: Readonly<{ id: string; requirements: string | null }>) {
   const [position, setPosition] = useState('SOCORRISTA');
   const [userId, setUserId] = useState('');
   const [query, setQuery] = useState('');

@@ -78,7 +78,8 @@ describe('DetailPage', () => {
   });
 
   it('mantiene los valores alternativos de campos históricos nulos sin inventar inscripción ni foto', () => {
-    renderDetail(volunteer, { ...baseCallout, service_code: null, service_category: null, planned_hours: null });
+    renderDetail(volunteer, { ...baseCallout, service_code: null, service_category: null, planned_hours: null,
+      description: null, location: null, requirements: null, deadline: null });
     expect(screen.getByText(/Código pendiente de jefatura/)).toBeInTheDocument();
     expect(screen.getByText('Categoría histórica')).toBeInTheDocument();
     expect(screen.getByText('Sin asignar')).toBeInTheDocument();
