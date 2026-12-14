@@ -10,6 +10,7 @@ import pe.cruzroja.convocatorias.operations.domain.CalloutAction;
 import pe.cruzroja.convocatorias.operations.domain.CalloutStatus;
 import pe.cruzroja.convocatorias.operations.infrastructure.persistence.CalloutEntity;
 import pe.cruzroja.convocatorias.operations.infrastructure.persistence.CalloutJpaRepository;
+import pe.cruzroja.convocatorias.shared.application.VolunteerEligibility;
 import pe.cruzroja.convocatorias.shared.infrastructure.ManagedEntities;
 
 /**
@@ -22,8 +23,11 @@ public class JpaCalloutRepository extends JdbcCalloutRepository {
     private final CalloutJpaRepository callouts;
 
     public JpaCalloutRepository(
-            JdbcTemplate db, ManagedEntities entities, CalloutJpaRepository callouts) {
-        super(db);
+            JdbcTemplate db,
+            VolunteerEligibility volunteers,
+            ManagedEntities entities,
+            CalloutJpaRepository callouts) {
+        super(db, volunteers);
         this.entities = entities;
         this.callouts = callouts;
     }
