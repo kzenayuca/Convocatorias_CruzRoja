@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, date, delay, localInput, manager, Row, Session, useData } from './api';
-import { Action, DataForm, ErrorNotice, Field, PdfDownload, saveSucceeded, useRequestFocus } from './components';
+import { Action, DataForm, ErrorNotice, Field, PdfDownload, PrivateImage, saveSucceeded, useRequestFocus } from './components';
 import { AnnualEnrollmentPanel } from './AnnualPages';
 import { categoryLabel, categoryNames, formatHours, positionNames, statusLabel } from './callouts/calloutLabels';
 import {
@@ -235,7 +235,7 @@ function VacanciesSection({ positions }: Readonly<{ positions: PositionCount[] }
 }
 
 function TeamPhotoSection({ calloutId, callout }: Readonly<{ calloutId: string; callout: CalloutDetail }>) {
-  const photoUrl = `/api/v1/callouts/${calloutId}/photo`;
+  const photoUrl = `/callouts/${calloutId}/photo`;
   const isClosed = !!callout.closed_at || callout.status === 'FINALIZADA';
   return (
     <section className="section-block">
@@ -243,9 +243,7 @@ function TeamPhotoSection({ calloutId, callout }: Readonly<{ calloutId: string; 
       {callout.has_photo && (
         <details className="photo-view">
           <summary>Ver foto del equipo</summary>
-          <a href={photoUrl} target="_blank" rel="noreferrer">
-            <img loading="lazy" src={`${photoUrl}?v=${encodeURIComponent(callout.photo_uploaded_at ?? '')}`} alt={`Equipo de ${callout.title}`}/>
-          </a>
+          <PrivateImage path={`${photoUrl}?v=${encodeURIComponent(callout.photo_uploaded_at ?? '')}`} alt={`Equipo de ${callout.title}`}/>
         </details>
       )}
       {callout.can_upload_photo && <PhotoAttachment id={calloutId} hasPhoto={callout.has_photo} closed={isClosed}/>}

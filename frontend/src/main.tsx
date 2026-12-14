@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
-import { api, monthNow, Row, Session, useData } from './api';
+import { api, clearAuthentication, monthNow, Row, Session, useData } from './api';
 import { ErrorNotice, SaveFeedback } from './components';
 import { AdministrationPage, Login, ProfilePage, UsersPage } from './AccountPages';
 import { SchedulePage } from './SchedulePage';
@@ -43,7 +43,10 @@ function App() {
     const expired = () => setUser(null); globalThis.addEventListener('session-expired', expired);
     return () => globalThis.removeEventListener('session-expired', expired);
   }, []);
-  async function logout() { await api('/auth/logout', 'POST'); setUser(null); navigate('/'); }
+  async function logout() {
+    try { await api('/auth/logout', 'POST'); }
+    finally { clearAuthentication(); setUser(null); navigate('/'); }
+  }
   if (loading) return <main className="login-page"><div className="login-card">Cargando tu espacio…</div></main>;
   if (!user) return <Login onLogin={session => { setUser(session); navigate('/'); }}/>;
   return <Workspace key={user.id} user={user} logout={logout}/>;

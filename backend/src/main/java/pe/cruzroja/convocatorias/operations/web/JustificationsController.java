@@ -1,5 +1,6 @@
 package pe.cruzroja.convocatorias.operations.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import java.io.IOException;
 import java.util.*;
 import org.springframework.http.*;
@@ -18,11 +19,19 @@ public class JustificationsController {
     }
 
     @PostMapping(value = "/enrollments/{id}/cancel-request", consumes = "application/json")
+    @Operation(
+            summary = "Solicitar cancelación o reemplazo",
+            description =
+                    "Acepta JSON o formulario multipart con evidencia JPG/PNG opcional de máximo 10 MB.")
     public Map<String, UUID> submit(@PathVariable UUID id, @RequestBody Request r) {
         return useCases.submit(id, r, null);
     }
 
     @PostMapping(value = "/enrollments/{id}/cancel-request", consumes = "multipart/form-data")
+    @Operation(
+            summary = "Solicitar cancelación o reemplazo",
+            description =
+                    "Acepta JSON o formulario multipart con evidencia JPG/PNG opcional de máximo 10 MB.")
     public Map<String, UUID> submitFile(
             @PathVariable UUID id,
             @RequestParam String reason,
@@ -34,21 +43,25 @@ public class JustificationsController {
     }
 
     @GetMapping("/justifications/{id}")
+    @Operation(summary = "Consultar una justificación visible para mi cuenta")
     public Map<String, Object> detail(@PathVariable UUID id) {
         return useCases.detail(id);
     }
 
     @GetMapping("/justifications/{id}/replacement-candidates")
+    @Operation(summary = "Consultar candidatos a reemplazo")
     public List<Map<String, Object>> candidates(@PathVariable UUID id) {
         return useCases.candidates(id);
     }
 
     @PostMapping("/justifications/{id}/replacement-resolution")
+    @Operation(summary = "Resolver una solicitud de reemplazo")
     public void resolve(@PathVariable UUID id, @RequestBody Resolution r) {
         useCases.resolve(id, r);
     }
 
     @GetMapping("/justifications/{id}/evidence")
+    @Operation(summary = "Obtener evidencia privada de una justificación")
     public ResponseEntity<byte[]> evidence(@PathVariable UUID id) {
         var file = useCases.evidence(id);
         return ResponseEntity.ok()

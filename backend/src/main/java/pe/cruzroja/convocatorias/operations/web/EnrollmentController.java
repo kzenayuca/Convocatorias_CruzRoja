@@ -1,5 +1,6 @@
 package pe.cruzroja.convocatorias.operations.web;
 
+import io.swagger.v3.oas.annotations.Operation;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -18,16 +19,23 @@ public class EnrollmentController {
     }
 
     @PostMapping("/enrollments")
+    @Operation(
+            summary = "Inscribirme en una convocatoria",
+            description = "Valida requisitos, habilitación, cupos y cruces de horario.")
     public void enroll(@PathVariable UUID id, @RequestBody EnrollmentRequest request) {
         useCases.enroll(id, request);
     }
 
     @PostMapping("/assignments")
+    @Operation(
+            summary = "Asignar directamente un voluntario",
+            description = "Solo jefatura; requiere verificar los requisitos.")
     public void assign(@PathVariable UUID id, @RequestBody Assignment request) {
         useCases.assign(id, request);
     }
 
     @GetMapping("/assignment-candidates")
+    @Operation(summary = "Consultar candidatos para asignación directa")
     public List<Map<String, Object>> candidates(
             @PathVariable UUID id, @RequestParam String position) {
         return useCases.candidates(id, position);
