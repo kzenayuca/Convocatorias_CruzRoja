@@ -113,9 +113,7 @@ paths:
           content:
             '*/*':
               schema:
-                type: object
-                additionalProperties:
-                  type: object
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.web.CalloutResponse"
         "400":
           description: Datos o formato no válidos.
           content:
@@ -1049,7 +1047,7 @@ paths:
           content:
             '*/*':
               schema:
-                $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.CalloutPage"
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.CalloutPagePe.cruzroja.convocatorias.operations.web.CalloutResponse"
         "400":
           description: Datos o formato no válidos.
           content:
@@ -2030,9 +2028,7 @@ paths:
               schema:
                 type: array
                 items:
-                  type: object
-                  additionalProperties:
-                    type: object
+                  $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.web.CalloutResponse"
         "400":
           description: Datos o formato no válidos.
           content:
@@ -3619,6 +3615,136 @@ components:
         request_id:
           type: string
           format: uuid
+    pe.cruzroja.convocatorias.operations.application.CalloutDetails$OwnEnrollment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+        position:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.CalloutWorkflow$PositionCount:
+      type: object
+      properties:
+        position:
+          type: string
+        required:
+          type: integer
+          format: int32
+        filled:
+          type: integer
+          format: int32
+    pe.cruzroja.convocatorias.operations.web.CalloutResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        start_at:
+          type: string
+          format: date-time
+        end_at:
+          type: string
+          format: date-time
+        deadline:
+          type: string
+          format: date-time
+        location:
+          type: string
+        requirements:
+          type: string
+        status:
+          type: string
+        kind:
+          type: string
+        area:
+          type: string
+        contact:
+          type: string
+        responsible_id:
+          type: string
+          format: uuid
+        created_by:
+          type: string
+          format: uuid
+        opened_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+        observations:
+          type: string
+        service_code:
+          type: string
+        service_type:
+          type: string
+        service_category:
+          type: string
+        code_year:
+          type: integer
+          format: int32
+        code_sequence:
+          type: integer
+          format: int32
+        code_created_at:
+          type: string
+          format: date-time
+        total_volunteers:
+          type: integer
+          format: int32
+        socorrista_slots:
+          type: integer
+          format: int32
+        graduate_slots:
+          type: integer
+          format: int32
+        trainee_slots:
+          type: integer
+          format: int32
+        radio_slots:
+          type: integer
+          format: int32
+        pilot_slots:
+          type: integer
+          format: int32
+        planned_hours:
+          type: number
+        has_photo:
+          type: boolean
+        photo_uploaded_at:
+          type: string
+          format: date-time
+        responsible_name:
+          type: string
+        positions:
+          type: array
+          items:
+            $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.CalloutWorkflow$PositionCount"
+        can_edit:
+          type: boolean
+        can_operate:
+          type: boolean
+        can_view_team:
+          type: boolean
+        can_upload_photo:
+          type: boolean
+        eligible_positions:
+          type: array
+          items:
+            type: string
+        my_enrollment:
+          $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.CalloutDetails$OwnEnrollment"
+        coverage:
+          type: string
+        execution:
+          type: string
     pe.cruzroja.convocatorias.membership.application.ProfileChangeRequest:
       type: object
       properties:
@@ -3675,15 +3801,13 @@ components:
           format: date-time
         event_key:
           type: string
-    pe.cruzroja.convocatorias.operations.application.CalloutPage:
+    pe.cruzroja.convocatorias.operations.application.CalloutPagePe.cruzroja.convocatorias.operations.web.CalloutResponse:
       type: object
       properties:
         items:
           type: array
           items:
-            type: object
-            additionalProperties:
-              type: object
+            $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.web.CalloutResponse"
         page:
           type: integer
           format: int32
