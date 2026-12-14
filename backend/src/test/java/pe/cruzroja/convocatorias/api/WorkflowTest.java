@@ -2508,42 +2508,82 @@ class WorkflowTest {
                         .asDouble());
     }
 
-    @Test
-    void replacementNotificationsNamesPrivacyAndRejectionAreEnforced() throws Exception {
+    /**
+     * Servicio de dos plazas con el voluntario y María como socorristas; María es la responsable.
+     * El voluntario es quien solicita el reemplazo y Lucía no participa en el servicio.
+     */
+    record ReplacementScenario(
+            UUID service,
+            UUID enrollment,
+            Client requester,
+            Client responsible,
+            Client outsider,
+            Client chief) {
+        String cancelRequest() {
+            return "/enrollments/" + enrollment + "/cancel-request";
+        }
+    }
+
+    static final Map<String, String> REPLACEMENT_REQUEST =
+            Map.of("reason", "Sustento privado de Ana", "proposedReplacementName", "Lucía Vega");
+
+    ReplacementScenario replacementScenario() throws Exception {
         var start = freeSlot();
         var service = service(start, start.plusHours(3));
         db.update("UPDATE callouts SET total_volunteers=2 WHERE id=?", service);
-        var user = new Client().login("voluntario@demo.pe");
+        var requester = new Client().login("voluntario@demo.pe");
         var responsible = new Client().login("maria@demo.pe");
         var outsider = new Client().login("lucia@demo.pe");
-        var admin = new Client().login("jefatura@demo.pe");
-        user.enroll(service, "SOCORRISTA");
+        var chiefClient = new Client().login("jefatura@demo.pe");
+        requester.enroll(service, "SOCORRISTA");
         responsible.enroll(service, "SOCORRISTA");
-        admin.ok("/callouts/" + service + "/responsible", "PUT", Map.of("userId", maria));
-        var e = enrollment(service, volunteer);
+        chiefClient.ok("/callouts/" + service + "/responsible", "PUT", Map.of("userId", maria));
+        return new ReplacementScenario(
+                service,
+                enrollment(service, volunteer),
+                requester,
+                responsible,
+                outsider,
+                chiefClient);
+    }
+
+    /** Registra la solicitud de reemplazo del voluntario y devuelve su identificador. */
+    UUID requestReplacement(ReplacementScenario scenario) throws Exception {
+        return UUID.fromString(
+                scenario.requester()
+                        .ok(scenario.cancelRequest(), "POST", REPLACEMENT_REQUEST)
+                        .get("id")
+                        .asText());
+    }
+
+    @Test
+    void replacementRequestRequiresAProposedNameAndOnlyTheEnrolledVolunteer() throws Exception {
+        var scenario = replacementScenario();
         assertEquals(
                 400,
-                user.request(
-                                "/enrollments/" + e + "/cancel-request",
+                scenario.requester()
+                        .request(
+                                scenario.cancelRequest(),
                                 "POST",
                                 Map.of("reason", "Sustento privado", "proposedReplacementName", ""))
                         .statusCode());
-        var body =
-                Map.of(
-                        "reason",
-                        "Sustento privado de Ana",
-                        "proposedReplacementName",
-                        "Lucía Vega");
         assertEquals(
                 403,
-                outsider.request("/enrollments/" + e + "/cancel-request", "POST", body)
+                scenario.outsider()
+                        .request(scenario.cancelRequest(), "POST", REPLACEMENT_REQUEST)
                         .statusCode());
-        var id =
-                UUID.fromString(
-                        user.ok("/enrollments/" + e + "/cancel-request", "POST", body)
-                                .get("id")
-                                .asText());
-        String link = "/justifications?request=" + id;
+        requestReplacement(scenario);
+        assertEquals(
+                400,
+                scenario.requester()
+                        .request(scenario.cancelRequest(), "POST", REPLACEMENT_REQUEST)
+                        .statusCode());
+    }
+
+    @Test
+    void replacementRequestNotifiesChiefsAndTheResponsibleOnce() throws Exception {
+        var scenario = replacementScenario();
+        String link = "/justifications?request=" + requestReplacement(scenario);
         assertEquals(
                 4,
                 db.queryForObject(
@@ -2557,50 +2597,79 @@ class WorkflowTest {
                         Integer.class,
                         link,
                         maria));
-        assertEquals(
-                400,
-                user.request("/enrollments/" + e + "/cancel-request", "POST", body).statusCode());
+    }
+
+    @Test
+    void responsibleSeesOnlyTheOperationalSummaryOfAReplacement() throws Exception {
+        var scenario = replacementScenario();
+        var id = requestReplacement(scenario);
+        var responsible = scenario.responsible();
         assertFalse(
                 responsible.ok("/justifications", "GET", null).toString().contains(id.toString()));
         var summary = responsible.ok("/justifications/" + id, "GET", null);
         assertTrue(summary.get("operational_only").asBoolean());
         assertFalse(summary.has("reason"));
         assertFalse(summary.has("history"));
-        assertEquals(403, outsider.request("/justifications/" + id, "GET", null).statusCode());
+        assertEquals(
+                403,
+                scenario.outsider().request("/justifications/" + id, "GET", null).statusCode());
         assertEquals(
                 403,
                 responsible
                         .request("/justifications/" + id + "/replacement-candidates", "GET", null)
                         .statusCode());
+    }
+
+    @Test
+    void replacementCannotBeApprovedWithoutAnAssignedReplacement() throws Exception {
+        var scenario = replacementScenario();
+        var id = requestReplacement(scenario);
+        var chiefClient = scenario.chief();
         assertEquals(
                 400,
-                admin.request(
+                chiefClient
+                        .request(
                                 "/justifications/" + id + "/resolve",
                                 "POST",
                                 Map.of("approved", true, "comment", "Sin reemplazo no se aprueba"))
                         .statusCode());
         assertEquals(
                 400,
-                admin.request(
+                chiefClient
+                        .request(
                                 "/justifications/" + id + "/replacement-resolution",
                                 "POST",
                                 Map.of("approved", true, "comment", "Falta asignar"))
                         .statusCode());
-        admin.ok(
-                "/justifications/" + id + "/replacement-resolution",
-                "POST",
-                Map.of("approved", false, "comment", "Sustento insuficiente"));
+    }
+
+    @Test
+    void rejectedReplacementKeepsTheEnrollmentAndAllowsANewRequest() throws Exception {
+        var scenario = replacementScenario();
+        var id = requestReplacement(scenario);
+        scenario.chief()
+                .ok(
+                        "/justifications/" + id + "/replacement-resolution",
+                        "POST",
+                        Map.of("approved", false, "comment", "Sustento insuficiente"));
         assertEquals(
                 "CONFIRMADA",
-                db.queryForObject("SELECT status FROM enrollments WHERE id=?", String.class, e));
+                db.queryForObject(
+                        "SELECT status FROM enrollments WHERE id=?",
+                        String.class,
+                        scenario.enrollment()));
         assertNull(
                 db.queryForObject(
                         "SELECT cancellation_requested_at FROM enrollments WHERE id=?",
                         Object.class,
-                        e));
+                        scenario.enrollment()));
         assertEquals(
-                "RECHAZADA", user.ok("/justifications/" + id, "GET", null).get("status").asText());
-        user.ok("/enrollments/" + e + "/cancel-request", "POST", body);
+                "RECHAZADA",
+                scenario.requester()
+                        .ok("/justifications/" + id, "GET", null)
+                        .get("status")
+                        .asText());
+        assertNotEquals(id, requestReplacement(scenario));
     }
 
     @Test
