@@ -3,10 +3,15 @@ package pe.cruzroja.convocatorias.bootstrap;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.lang.reflect.Modifier;
 import java.time.*;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.Advised;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.transaction.*;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import pe.cruzroja.convocatorias.operations.application.*;
 import pe.cruzroja.convocatorias.operations.domain.EnrollmentRepository;
@@ -25,7 +30,7 @@ class TransactionBoundaryTest {
         var service =
                 new UseCaseConfiguration()
                         .services(
-                                mock(CalloutRepository.class),
+                                mock(ServicesUseCases.Ports.class),
                                 mock(EnrollmentRepository.class),
                                 mock(CalloutWorkflow.class),
                                 mock(ImageInspector.class),
@@ -134,5 +139,79 @@ class TransactionBoundaryTest {
         verify(repository).create(any(), eq(command), any(), eq("I-ENE-2030-001"));
         verify(tx).rollback(status);
         verify(tx, never()).commit(any());
+    }
+
+    @Test
+    void attendanceUseCasesKeepTheirTransactionalCommandsAfterTheSplit() {
+        var configuration = new UseCaseConfiguration();
+        var tx = mock(PlatformTransactionManager.class);
+        var context = mock(ExecutionContext.class);
+        var notifications = mock(NotificationPublisher.class);
+        var reports = mock(MonthlyReportRepository.class);
+        var directory = mock(AttendanceDirectoryRepository.class);
+        var records = mock(AttendanceRecordRepository.class);
+        var workflow = mock(CalloutWorkflow.class);
+        var ledger = mock(MonthlyLedger.class);
+        var balances = configuration.attendanceBalances(reports, directory, ledger, context);
+        var graduation =
+                configuration.graduationTracking(
+                        balances,
+                        reports,
+                        directory,
+                        mock(GraduationSettings.class),
+                        context,
+                        notifications);
+
+        assertTransactional(
+                configuration.attendance(
+                        records,
+                        mock(AttendanceReviewRepository.class),
+                        directory,
+                        mock(EnrollmentRepository.class),
+                        mock(CalloutRepository.class),
+                        workflow,
+                        ledger,
+                        graduation,
+                        context,
+                        notifications,
+                        tx),
+                Set.of("mark", "confirm", "correction", "rejectReview"));
+        assertTransactional(
+                configuration.justifications(
+                        records,
+                        mock(JustificationRepository.class),
+                        directory,
+                        workflow,
+                        ledger,
+                        mock(ImageInspector.class),
+                        graduation,
+                        context,
+                        notifications,
+                        tx),
+                Set.of("justify", "resolve"));
+        assertTransactional(
+                configuration.monthlyClosure(
+                        balances,
+                        reports,
+                        directory,
+                        mock(ServiceMaintenance.class),
+                        ledger,
+                        context,
+                        notifications,
+                        tx),
+                Set.of("approve"));
+    }
+
+    /** Solo los comandos de escritura abren transacción; las consultas quedan fuera. */
+    private static void assertTransactional(Object useCase, Set<String> commands) {
+        var interceptor = (TransactionInterceptor) ((Advised) useCase).getAdvisors()[0].getAdvice();
+        var attributes = interceptor.getTransactionAttributeSource();
+        Class<?> target = AopUtils.getTargetClass(useCase);
+        for (var method : target.getDeclaredMethods())
+            if (Modifier.isPublic(method.getModifiers()))
+                assertEquals(
+                        commands.contains(method.getName()),
+                        attributes.getTransactionAttribute(method, target) != null,
+                        target.getSimpleName() + "." + method.getName());
     }
 }

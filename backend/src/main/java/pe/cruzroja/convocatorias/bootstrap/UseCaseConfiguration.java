@@ -1,7 +1,9 @@
 package pe.cruzroja.convocatorias.bootstrap;
 
+import java.lang.reflect.Method;
 import java.time.*;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.context.annotation.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.interceptor.*;
@@ -24,11 +26,14 @@ public class UseCaseConfiguration {
 
     @Bean
     CalloutWorkflow calloutWorkflow(
-            CalloutRepository r,
+            CalloutReadRepository r,
+            CalloutCommandRepository commands,
+            CalloutEligibilityRepository eligibility,
+            CalloutResponsibleRepository responsible,
             EnrollmentRepository e,
             ExecutionContext c,
             NotificationPublisher n) {
-        return new CalloutWorkflow(r, e, c, n);
+        return new CalloutWorkflow(r, commands, eligibility, responsible, e, c, n);
     }
 
     @Bean
@@ -38,35 +43,39 @@ public class UseCaseConfiguration {
 
     @Bean
     EnrollmentUseCases enrollments(
-            CalloutRepository r,
+            CalloutReadRepository r,
             EnrollmentRepository e,
             CalloutWorkflow w,
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new EnrollmentUseCases(r, e, w, c, n), tx, "enroll", "assign");
+        return transactional(new EnrollmentUseCases(r, e, w, c, n), tx);
     }
 
     @Bean
     ResponsibleManagement responsibleManagement(
-            CalloutRepository r,
+            CalloutReadRepository r,
+            CalloutResponsibleRepository responsible,
             EnrollmentRepository e,
             CalloutWorkflow w,
             MonthlyLedger l,
             ExecutionContext c,
             NotificationPublisher n) {
-        return new ResponsibleManagement(r, e, w, l, c, n);
+        return new ResponsibleManagement(r, responsible, e, w, l, c, n);
     }
 
     @Bean
     CalloutPresentation calloutPresentation(
-            CalloutRepository r, EnrollmentRepository e, CalloutWorkflow w, ExecutionContext c) {
+            CalloutReadRepository r,
+            EnrollmentRepository e,
+            CalloutWorkflow w,
+            ExecutionContext c) {
         return new CalloutPresentation(r, e, w, c);
     }
 
     @Bean
     CalloutDocuments calloutDocuments(
-            CalloutRepository r,
+            CalloutReadRepository r,
             CalloutPresentation p,
             CalloutWorkflow w,
             EnrollmentRepository e,
@@ -87,12 +96,7 @@ public class UseCaseConfiguration {
             NotificationPublisher n,
             PlatformTransactionManager tx) {
         return transactional(
-                new ReplacementUseCases(j, d, e, w, l, i, new UseCaseEnvironment(c, n)),
-                tx,
-                "submit",
-                "resolve",
-                "detail",
-                "candidates");
+                new ReplacementUseCases(j, d, e, w, l, i, new UseCaseEnvironment(c, n)), tx);
     }
 
     @Bean
@@ -103,12 +107,22 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new ServiceMaintenance(r, w, l, c, n), tx, "runMaintenance");
+        return transactional(new ServiceMaintenance(r, w, l, c, n), tx);
+    }
+
+    @Bean
+    ServicesUseCases.Ports servicePorts(
+            CalloutReadRepository reads,
+            CalloutCommandRepository commands,
+            CalloutEligibilityRepository eligibility,
+            ServiceCodeRepository codes,
+            CalloutPhotoRepository photos) {
+        return new ServicesUseCases.Ports(reads, commands, eligibility, codes, photos);
     }
 
     @Bean
     ServicesUseCases services(
-            CalloutRepository r,
+            ServicesUseCases.Ports r,
             EnrollmentRepository e,
             CalloutWorkflow w,
             ImageInspector i,
@@ -128,18 +142,7 @@ public class UseCaseConfiguration {
                         new ServicesUseCases.Collaborators(
                                 registration, responsibleManagement, presentation, documents),
                         new UseCaseEnvironment(c, n)),
-                tx,
-                "create",
-                "edit",
-                "status",
-                "enroll",
-                "assign",
-                "cancellation",
-                "review",
-                "operation",
-                "photo",
-                "responsible",
-                "changeResponsible");
+                tx);
     }
 
     record ServiceRepositories(
@@ -169,7 +172,7 @@ public class UseCaseConfiguration {
         var tx = runtime.transactions();
         var presentation = new CalloutPresentation(r, e, w, c);
         return services(
-                r,
+                new ServicesUseCases.Ports(r, r, r, r, r),
                 e,
                 w,
                 i,
@@ -183,52 +186,110 @@ public class UseCaseConfiguration {
     }
 
     @Bean
+    AttendanceBalances attendanceBalances(
+            MonthlyReportRepository reports,
+            AttendanceDirectoryRepository directory,
+            MonthlyLedger l,
+            ExecutionContext c) {
+        return new AttendanceBalances(reports, directory, l, c);
+    }
+
+    @Bean
+    GraduationTracking graduationTracking(
+            AttendanceBalances balances,
+            MonthlyReportRepository reports,
+            AttendanceDirectoryRepository directory,
+            GraduationSettings settings,
+            ExecutionContext c,
+            NotificationPublisher n) {
+        return new GraduationTracking(
+                balances, reports, directory, settings, new UseCaseEnvironment(c, n));
+    }
+
+    @Bean
     AttendanceUseCases attendance(
             AttendanceRecordRepository records,
             AttendanceReviewRepository reviews,
-            JustificationRepository justifications,
-            MonthlyReportRepository reports,
             AttendanceDirectoryRepository directory,
             EnrollmentRepository e,
-            CalloutRepository callouts,
+            CalloutReadRepository callouts,
             CalloutWorkflow w,
-            ServiceMaintenance m,
             MonthlyLedger l,
-            GraduationSettings settings,
-            ImageInspector images,
+            GraduationTracking graduation,
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
         return transactional(
                 new AttendanceUseCases(
                         new AttendanceUseCases.Repositories(
-                                records, reviews, justifications, reports, directory, e, callouts),
+                                records, reviews, directory, e, callouts),
                         w,
-                        m,
                         l,
-                        settings,
-                        images,
+                        graduation,
                         new UseCaseEnvironment(c, n)),
-                tx,
-                "mark",
-                "confirm",
-                "correction",
-                "rejectReview",
-                "justify",
-                "resolve",
-                "approve");
+                tx);
+    }
+
+    @Bean
+    JustificationUseCases justifications(
+            AttendanceRecordRepository records,
+            JustificationRepository justifications,
+            AttendanceDirectoryRepository directory,
+            CalloutWorkflow w,
+            MonthlyLedger l,
+            ImageInspector images,
+            GraduationTracking graduation,
+            ExecutionContext c,
+            NotificationPublisher n,
+            PlatformTransactionManager tx) {
+        return transactional(
+                new JustificationUseCases(
+                        new JustificationUseCases.Repositories(records, justifications, directory),
+                        w,
+                        l,
+                        images,
+                        graduation,
+                        new UseCaseEnvironment(c, n)),
+                tx);
+    }
+
+    @Bean
+    AttendanceReportUseCases attendanceReports(
+            AttendanceBalances balances,
+            MonthlyReportRepository reports,
+            AttendanceDirectoryRepository directory,
+            MonthlyLedger l,
+            ExecutionContext c,
+            NotificationPublisher n) {
+        return new AttendanceReportUseCases(
+                balances, reports, directory, l, new UseCaseEnvironment(c, n));
+    }
+
+    @Bean
+    MonthlyClosureUseCases monthlyClosure(
+            AttendanceBalances balances,
+            MonthlyReportRepository reports,
+            AttendanceDirectoryRepository directory,
+            ServiceMaintenance m,
+            MonthlyLedger l,
+            ExecutionContext c,
+            NotificationPublisher n,
+            PlatformTransactionManager tx) {
+        return transactional(
+                new MonthlyClosureUseCases(
+                        balances, reports, directory, m, l, new UseCaseEnvironment(c, n)),
+                tx);
     }
 
     @Bean
     MaterialsUseCases materials(
             MaterialRepository r,
-            CalloutRepository callouts,
+            CalloutReadRepository callouts,
             CalloutWorkflow w,
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(
-                new MaterialsUseCases(r, callouts, w, c, n), tx, "request", "handover");
+        return transactional(new MaterialsUseCases(r, callouts, w, c, n), tx);
     }
 
     @Bean
@@ -242,13 +303,7 @@ public class UseCaseConfiguration {
             NotificationPublisher n,
             PlatformTransactionManager tx) {
         return transactional(
-                new AccountsUseCases(r, p, participation, graduation, cycles, c, n),
-                tx,
-                "register",
-                "phone",
-                "change",
-                "resolveProfile",
-                "review");
+                new AccountsUseCases(r, p, participation, graduation, cycles, c, n), tx);
     }
 
     @Bean
@@ -258,7 +313,7 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new AnnualEnrollmentUseCases(r, v, c, n), tx, "register");
+        return transactional(new AnnualEnrollmentUseCases(r, v, c, n), tx);
     }
 
     @Bean
@@ -267,7 +322,7 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new AdministrationUseCases(r, c, n), tx, "update");
+        return transactional(new AdministrationUseCases(r, c, n), tx);
     }
 
     @Bean
@@ -276,22 +331,25 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new NoticesUseCases(r, c, n), tx, "publish", "read");
+        return transactional(new NoticesUseCases(r, c, n), tx);
     }
 
-    private static <T> T transactional(
-            T target, PlatformTransactionManager manager, String... writes) {
-        var source = new NameMatchTransactionAttributeSource();
-        var attribute = new RuleBasedTransactionAttribute();
-        for (String method : writes) source.addTransactionalMethod(method, attribute);
+    private static <T> T transactional(T target, PlatformTransactionManager manager) {
         var interceptor = new TransactionInterceptor();
         interceptor.setTransactionManager(manager);
-        interceptor.setTransactionAttributeSource(source);
+        interceptor.setTransactionAttributeSource(UseCaseConfiguration::transactionAttribute);
         var proxy = new ProxyFactory(target);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(interceptor);
         @SuppressWarnings("unchecked")
         T result = (T) proxy.getProxy();
         return result;
+    }
+
+    private static TransactionAttribute transactionAttribute(Method method, Class<?> targetClass) {
+        var implementationMethod = AopUtils.getMostSpecificMethod(method, targetClass);
+        return implementationMethod.isAnnotationPresent(WriteTransaction.class)
+                ? new RuleBasedTransactionAttribute()
+                : null;
     }
 }

@@ -25,7 +25,7 @@ class MaterialsUseCasesTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2030, 1, 1, 8, 0);
 
     @Mock MaterialRepository repository;
-    @Mock CalloutRepository callouts;
+    @Mock CalloutReadRepository callouts;
     @Mock CalloutWorkflow workflow;
     @Mock ExecutionContext context;
     @Mock NotificationPublisher notifications;
@@ -129,7 +129,7 @@ class MaterialsUseCasesTest {
         verifyNoInteractions(repository);
     }
 
-    private Map<String, Object> service(String status, LocalDateTime end) {
-        return Map.of("status", status, "end_at", end);
+    private CalloutView service(String status, LocalDateTime end) {
+        return CalloutFixture.from(Map.of("status", status, "end_at", end));
     }
 }

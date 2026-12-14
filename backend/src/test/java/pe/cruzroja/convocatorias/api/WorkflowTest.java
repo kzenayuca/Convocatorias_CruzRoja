@@ -15,6 +15,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+import pe.cruzroja.convocatorias.membership.infrastructure.JdbcVolunteerEligibility;
 import pe.cruzroja.convocatorias.membership.infrastructure.JdbcVolunteerRepository;
 import pe.cruzroja.convocatorias.operations.application.ServiceMaintenance;
 import pe.cruzroja.convocatorias.operations.infrastructure.JdbcCalloutRepository;
@@ -41,30 +42,14 @@ class WorkflowTest {
     final UUID chief = UUID.fromString("00000000-0000-0000-0000-000000000003");
 
     class Client {
-        HttpClient http =
-                HttpClient.newBuilder()
-                        .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
-                        .build();
+        HttpClient http = HttpClient.newHttpClient();
+        String accessToken;
 
         HttpResponse<String> request(String path, String method, Object body) throws Exception {
             var builder =
                     HttpRequest.newBuilder(
                             URI.create("http://localhost:" + port + "/api/v1" + path));
-            if (!method.equals("GET")) {
-                var token =
-                        json.readTree(
-                                http.send(
-                                                HttpRequest.newBuilder(
-                                                                URI.create(
-                                                                        "http://localhost:"
-                                                                                + port
-                                                                                + "/api/v1/auth/csrf"))
-                                                        .GET()
-                                                        .build(),
-                                                HttpResponse.BodyHandlers.ofString())
-                                        .body());
-                builder.header(token.get("headerName").asText(), token.get("token").asText());
-            }
+            if (accessToken != null) builder.header("Authorization", "Bearer " + accessToken);
             builder.header("Content-Type", "application/json")
                     .method(
                             method,
@@ -82,8 +67,21 @@ class WorkflowTest {
             return r.body().isBlank() ? json.nullNode() : json.readTree(r.body());
         }
 
+        /** Todas las convocatorias vigentes visibles, recorriendo cada página del listado. */
+        String allCallouts() throws Exception {
+            var all = new StringBuilder();
+            for (int page = 0; ; page++) {
+                var result = ok("/callouts?page=" + page + "&size=100", "GET", null);
+                all.append(result.get("items"));
+                if (page + 1 >= result.get("totalPages").asInt()) return all.toString();
+            }
+        }
+
         Client login(String email) throws Exception {
-            ok("/auth/login", "POST", Map.of("email", email, "password", "convocatorias"));
+            accessToken =
+                    ok("/auth/login", "POST", Map.of("email", email, "password", "convocatorias"))
+                            .get("accessToken")
+                            .asText();
             return this;
         }
 
@@ -122,7 +120,6 @@ class WorkflowTest {
         }
 
         int photo(UUID service, byte[] bytes) throws Exception {
-            var token = ok("/auth/csrf", "GET", null);
             String boundary = "cr-test-boundary";
             var payload = new java.io.ByteArrayOutputStream();
             payload.write(
@@ -140,7 +137,7 @@ class WorkflowTest {
                                                     + "/api/v1/callouts/"
                                                     + service
                                                     + "/photo"))
-                            .header(token.get("headerName").asText(), token.get("token").asText())
+                            .header("Authorization", "Bearer " + accessToken)
                             .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                             .POST(HttpRequest.BodyPublishers.ofByteArray(payload.toByteArray()))
                             .build();
@@ -153,6 +150,7 @@ class WorkflowTest {
                             HttpRequest.newBuilder(
                                             URI.create(
                                                     "http://localhost:" + port + "/api/v1" + path))
+                                    .header("Authorization", "Bearer " + accessToken)
                                     .GET()
                                     .build(),
                             HttpResponse.BodyHandlers.ofByteArray());
@@ -168,7 +166,6 @@ class WorkflowTest {
 
         HttpResponse<String> multipart(String path, Map<String, String> fields, byte[] bytes)
                 throws Exception {
-            var token = ok("/auth/csrf", "GET", null);
             String boundary = "cr-evidence-boundary";
             var payload = new java.io.ByteArrayOutputStream();
             for (var field : fields.entrySet())
@@ -191,7 +188,7 @@ class WorkflowTest {
             return http.send(
                     HttpRequest.newBuilder(
                                     URI.create("http://localhost:" + port + "/api/v1" + path))
-                            .header(token.get("headerName").asText(), token.get("token").asText())
+                            .header("Authorization", "Bearer " + accessToken)
                             .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                             .POST(HttpRequest.BodyPublishers.ofByteArray(payload.toByteArray()))
                             .build(),
@@ -457,9 +454,9 @@ class WorkflowTest {
                                 "POST",
                                 Map.of("requirementsAccepted", true, "position", "SOCORRISTA"))
                         .statusCode());
-        var list = c.ok("/callouts", "GET", null);
-        assertFalse(list.toString().contains(overlap.toString()));
-        assertTrue(list.toString().contains(boundary.toString()));
+        var list = c.allCallouts();
+        assertFalse(list.contains(overlap.toString()));
+        assertTrue(list.contains(boundary.toString()));
         c.enroll(boundary, "SOCORRISTA");
     }
 
@@ -766,7 +763,7 @@ class WorkflowTest {
     }
 
     @Test
-    void csrfAndLogoutRemainRequired() throws Exception {
+    void bearerIsRequiredAndLogoutDoesNotRevokeIssuedTokens() throws Exception {
         var c = new Client().login("voluntario@demo.pe");
         var response =
                 c.http.send(
@@ -779,8 +776,10 @@ class WorkflowTest {
                                 .PUT(HttpRequest.BodyPublishers.ofString("{\"phone\":\"123\"}"))
                                 .build(),
                         HttpResponse.BodyHandlers.ofString());
-        assertEquals(403, response.statusCode());
+        assertEquals(401, response.statusCode());
         c.ok("/auth/logout", "POST", Map.of());
+        assertEquals(200, c.request("/enrollments", "GET", null).statusCode());
+        c.accessToken = null;
         assertEquals(401, c.request("/enrollments", "GET", null).statusCode());
     }
 
@@ -1044,35 +1043,64 @@ class WorkflowTest {
         c.ok("/callouts/" + mine, "GET", null);
     }
 
-    @Test
-    void photoUploadIsRestrictedButAllActiveAccountsCanViewAndParticipantFindsItInProfile()
-            throws Exception {
-        var start = freeSlot();
-        var id = service(start, start.plusHours(3));
-        var user = new Client().login("voluntario@demo.pe");
-        var admin = new Client().login("jefatura@demo.pe");
-        var recruiter = new Client().login("reclutador@demo.pe");
+    private byte[] teamPhoto() throws Exception {
         var image =
                 new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
         var output = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(image, "png", output);
-        assertEquals(403, user.photo(id, output.toByteArray()));
-        assertEquals(200, admin.photo(id, output.toByteArray()));
-        assertEquals(200, user.request("/callouts/" + id + "/photo", "GET", null).statusCode());
-        assertEquals(403, recruiter.photo(id, output.toByteArray()));
+        return output.toByteArray();
+    }
+
+    private UUID upcomingPhotoService() {
+        var start = freeSlot();
+        return service(start, start.plusHours(3));
+    }
+
+    @Test
+    void photoUploadRequiresChiefOrAssignedResponsible() throws Exception {
+        var id = upcomingPhotoService();
+        var user = new Client().login("voluntario@demo.pe");
+        var admin = new Client().login("jefatura@demo.pe");
+        var recruiter = new Client().login("reclutador@demo.pe");
+        var photo = teamPhoto();
+        assertEquals(403, user.photo(id, photo));
+        assertEquals(200, admin.photo(id, photo));
+        assertEquals(403, recruiter.photo(id, photo));
         recruiter.enroll(id, "SOCORRISTA");
-        assertEquals(403, recruiter.photo(id, output.toByteArray()));
+        assertEquals(403, recruiter.photo(id, photo));
         admin.ok(
                 "/callouts/" + id + "/responsible",
                 "PUT",
                 Map.of("userId", UUID.fromString("00000000-0000-0000-0000-000000000002")));
-        assertEquals(200, recruiter.photo(id, output.toByteArray()));
+        assertEquals(200, recruiter.photo(id, photo));
         assertEquals(
                 1,
                 db.queryForObject(
                         "SELECT count(*) FROM callout_photo_archive WHERE callout_id=?",
                         Integer.class,
                         id));
+    }
+
+    @Test
+    void activeAccountsCanReadTeamPhoto() throws Exception {
+        var id = upcomingPhotoService();
+        var admin = new Client().login("jefatura@demo.pe");
+        assertEquals(200, admin.photo(id, teamPhoto()));
+        for (var email : List.of("voluntario@demo.pe", "jefatura@demo.pe", "reclutador@demo.pe")) {
+            var account = new Client().login(email);
+            assertEquals(
+                    200, account.request("/callouts/" + id + "/photo", "GET", null).statusCode());
+        }
+    }
+
+    @Test
+    void profilePhotosRequirePastAttendanceAndExcludeUpcomingParticipation() throws Exception {
+        var id = upcomingPhotoService();
+        var admin = new Client().login("jefatura@demo.pe");
+        var recruiter = new Client().login("reclutador@demo.pe");
+        var user = new Client().login("voluntario@demo.pe");
+        recruiter.enroll(id, "SOCORRISTA");
+        assertEquals(200, admin.photo(id, teamPhoto()));
         assertFalse(
                 recruiter.ok("/profile/photos", "GET", null).toString().contains(id.toString()));
         assertFalse(user.ok("/profile/photos", "GET", null).toString().contains(id.toString()));
@@ -1086,14 +1114,23 @@ class WorkflowTest {
                 end.minusHours(3),
                 end,
                 e);
-        assertEquals(200, admin.photo(previous, output.toByteArray()));
+        assertEquals(200, admin.photo(previous, teamPhoto()));
         assertTrue(
                 recruiter
                         .ok("/profile/photos", "GET", null)
                         .toString()
                         .contains(previous.toString()));
+        assertFalse(
+                user.ok("/profile/photos", "GET", null).toString().contains(previous.toString()));
+    }
+
+    @Test
+    void photoUploadValidatesImageAndSizeAndPreservesAcceptedBytes() throws Exception {
+        var id = upcomingPhotoService();
+        var admin = new Client().login("jefatura@demo.pe");
+        var photo = teamPhoto();
         assertEquals(400, admin.photo(id, "invalid image".getBytes()));
-        byte[] large = Arrays.copyOf(output.toByteArray(), 3 * 1024 * 1024);
+        byte[] large = Arrays.copyOf(photo, 3 * 1024 * 1024);
         assertEquals(200, admin.photo(id, large));
         assertEquals(
                 large.length,
@@ -1101,8 +1138,7 @@ class WorkflowTest {
                         "SELECT octet_length(team_photo) FROM callouts WHERE id=?",
                         Integer.class,
                         id));
-        assertEquals(
-                413, admin.photo(id, Arrays.copyOf(output.toByteArray(), 10 * 1024 * 1024 + 1)));
+        assertEquals(413, admin.photo(id, Arrays.copyOf(photo, 10 * 1024 * 1024 + 1)));
     }
 
     @Test
@@ -2211,65 +2247,124 @@ class WorkflowTest {
                         volunteer));
     }
 
-    @Test
-    void responsibilityChangesAreExplicitAuditedAndKeepTheOldVolunteerEnrolled() throws Exception {
+    private static final UUID LUIS = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final String NO_CONTACT = "Consultar a jefatura";
+
+    private UUID openServiceForThree() {
         var start = freeSlot();
         var id = service(start, start.plusHours(3));
         db.update("UPDATE callouts SET total_volunteers=3 WHERE id=?", id);
-        UUID luis = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        return id;
+    }
+
+    private UUID serviceWithTwoRescuers() throws Exception {
+        var id = openServiceForThree();
+        var admin = new Client().login("jefatura@demo.pe");
+        admin.assign(id, maria, "SOCORRISTA");
+        admin.assign(id, LUIS, "SOCORRISTA");
+        return id;
+    }
+
+    private void designateMaria(UUID id) throws Exception {
+        new Client()
+                .login("jefatura@demo.pe")
+                .ok("/callouts/" + id + "/responsible", "PUT", Map.of("userId", maria));
+    }
+
+    private static Map<String, Object> change(UUID expected, UUID next, String reason) {
+        var body = new HashMap<String, Object>();
+        body.put("expectedResponsibleId", expected);
+        body.put("userId", next);
+        body.put("reason", reason);
+        return body;
+    }
+
+    private int changeResponsible(UUID id, UUID expected, UUID next, String reason)
+            throws Exception {
+        return new Client()
+                .login("jefatura@demo.pe")
+                .request(
+                        "/callouts/" + id + "/responsible/change",
+                        "POST",
+                        change(expected, next, reason))
+                .statusCode();
+    }
+
+    private void changeResponsibleOk(UUID id, UUID expected, UUID next, String reason)
+            throws Exception {
+        new Client()
+                .login("jefatura@demo.pe")
+                .ok(
+                        "/callouts/" + id + "/responsible/change",
+                        "POST",
+                        change(expected, next, reason));
+    }
+
+    private String contactSeenBy(Client viewer, UUID id) throws Exception {
+        return viewer.ok("/callouts/" + id, "GET", null).get("contact").asText();
+    }
+
+    private boolean canOperate(Client viewer, UUID id) throws Exception {
+        return viewer.ok("/callouts/" + id, "GET", null).get("can_operate").asBoolean();
+    }
+
+    @Test
+    void responsibleMustBeEnrolledAndExplicitlyDesignated() throws Exception {
+        var id = openServiceForThree();
         var admin = new Client().login("jefatura@demo.pe");
         var mariaClient = new Client().login("maria@demo.pe");
-        var outsider = new Client().login("lucia@demo.pe");
-        var participant = new Client().login("voluntario@demo.pe");
+
         assertEquals(
                 400,
                 admin.request("/callouts/" + id + "/responsible", "PUT", Map.of("userId", maria))
                         .statusCode());
         admin.assign(id, maria, "SOCORRISTA");
-        admin.assign(id, luis, "SOCORRISTA");
-        assertFalse(mariaClient.ok("/callouts/" + id, "GET", null).get("can_operate").asBoolean());
-        admin.ok("/callouts/" + id + "/responsible", "PUT", Map.of("userId", maria));
-        assertEquals(
-                "Consultar a jefatura",
-                outsider.ok("/callouts/" + id, "GET", null).get("contact").asText());
-        assertEquals(
-                "Consultar a jefatura",
-                participant.ok("/callouts/" + id, "GET", null).get("contact").asText());
+        assertFalse(canOperate(mariaClient, id));
+        designateMaria(id);
+    }
+
+    @Test
+    void responsiblePhoneIsVisibleOnlyAfterEnrolling() throws Exception {
+        var id = serviceWithTwoRescuers();
+        designateMaria(id);
+        var outsider = new Client().login("lucia@demo.pe");
+        var participant = new Client().login("voluntario@demo.pe");
+
+        assertEquals(NO_CONTACT, contactSeenBy(outsider, id));
+        assertEquals(NO_CONTACT, contactSeenBy(participant, id));
         participant.enroll(id, "SOCORRISTA");
         String phone =
                 db.queryForObject(
                         "SELECT phone FROM volunteer_profiles WHERE user_id=?",
                         String.class,
                         maria);
-        assertEquals(phone, participant.ok("/callouts/" + id, "GET", null).get("contact").asText());
+        assertEquals(phone, contactSeenBy(participant, id));
+    }
+
+    @Test
+    void responsibleChangeRequiresTheExplicitFlowAndAReason() throws Exception {
+        var id = serviceWithTwoRescuers();
+        designateMaria(id);
+        var admin = new Client().login("jefatura@demo.pe");
+
         assertEquals(
                 400,
-                admin.request("/callouts/" + id + "/responsible", "PUT", Map.of("userId", luis))
+                admin.request("/callouts/" + id + "/responsible", "PUT", Map.of("userId", LUIS))
                         .statusCode());
-        assertEquals(
-                400,
-                admin.request(
-                                "/callouts/" + id + "/responsible/change",
-                                "POST",
-                                Map.of(
-                                        "expectedResponsibleId",
-                                        maria,
-                                        "userId",
-                                        luis,
-                                        "reason",
-                                        ""))
-                        .statusCode());
-        admin.ok(
-                "/callouts/" + id + "/responsible/change",
-                "POST",
-                Map.of(
-                        "expectedResponsibleId",
-                        maria,
-                        "userId",
-                        luis,
-                        "reason",
-                        "Cambio de coordinador verificado"));
-        assertFalse(mariaClient.ok("/callouts/" + id, "GET", null).get("can_operate").asBoolean());
+        assertEquals(400, changeResponsible(id, maria, LUIS, ""));
+    }
+
+    @Test
+    void responsibleChangeIsAuditedAndKeepsThePreviousVolunteerEnrolled() throws Exception {
+        var id = serviceWithTwoRescuers();
+        designateMaria(id);
+        new Client().login("voluntario@demo.pe").enroll(id, "SOCORRISTA");
+        var admin = new Client().login("jefatura@demo.pe");
+        var mariaClient = new Client().login("maria@demo.pe");
+
+        changeResponsibleOk(id, maria, LUIS, "Cambio de coordinador verificado");
+
+        assertFalse(canOperate(mariaClient, id));
         assertEquals(
                 "SOCORRISTA",
                 db.queryForObject(
@@ -2284,27 +2379,20 @@ class WorkflowTest {
                         Integer.class,
                         id));
         assertEquals(2, admin.ok("/callouts/" + id + "/responsible/history", "GET", null).size());
-        assertEquals(
-                400,
-                admin.request(
-                                "/callouts/" + id + "/responsible/change",
-                                "POST",
-                                Map.of(
-                                        "expectedResponsibleId",
-                                        maria,
-                                        "userId",
-                                        luis,
-                                        "reason",
-                                        "Pantalla obsoleta"))
-                        .statusCode());
-        var clear = new HashMap<String, Object>();
-        clear.put("expectedResponsibleId", luis);
-        clear.put("userId", null);
-        clear.put("reason", "Sin encargado designado");
-        admin.ok("/callouts/" + id + "/responsible/change", "POST", clear);
-        assertEquals(
-                "Consultar a jefatura",
-                participant.ok("/callouts/" + id, "GET", null).get("contact").asText());
+        assertEquals(400, changeResponsible(id, maria, LUIS, "Pantalla obsoleta"));
+    }
+
+    @Test
+    void clearingTheResponsibleHidesTheContact() throws Exception {
+        var id = serviceWithTwoRescuers();
+        designateMaria(id);
+        var participant = new Client().login("voluntario@demo.pe");
+        participant.enroll(id, "SOCORRISTA");
+        changeResponsibleOk(id, maria, LUIS, "Cambio de coordinador verificado");
+
+        changeResponsibleOk(id, LUIS, null, "Sin encargado designado");
+
+        assertEquals(NO_CONTACT, contactSeenBy(participant, id));
     }
 
     @Test
@@ -2461,42 +2549,82 @@ class WorkflowTest {
                         .asDouble());
     }
 
-    @Test
-    void replacementNotificationsNamesPrivacyAndRejectionAreEnforced() throws Exception {
+    /**
+     * Servicio de dos plazas con el voluntario y María como socorristas; María es la responsable.
+     * El voluntario es quien solicita el reemplazo y Lucía no participa en el servicio.
+     */
+    record ReplacementScenario(
+            UUID service,
+            UUID enrollment,
+            Client requester,
+            Client responsible,
+            Client outsider,
+            Client chief) {
+        String cancelRequest() {
+            return "/enrollments/" + enrollment + "/cancel-request";
+        }
+    }
+
+    static final Map<String, String> REPLACEMENT_REQUEST =
+            Map.of("reason", "Sustento privado de Ana", "proposedReplacementName", "Lucía Vega");
+
+    ReplacementScenario replacementScenario() throws Exception {
         var start = freeSlot();
         var service = service(start, start.plusHours(3));
         db.update("UPDATE callouts SET total_volunteers=2 WHERE id=?", service);
-        var user = new Client().login("voluntario@demo.pe");
+        var requester = new Client().login("voluntario@demo.pe");
         var responsible = new Client().login("maria@demo.pe");
         var outsider = new Client().login("lucia@demo.pe");
-        var admin = new Client().login("jefatura@demo.pe");
-        user.enroll(service, "SOCORRISTA");
+        var chiefClient = new Client().login("jefatura@demo.pe");
+        requester.enroll(service, "SOCORRISTA");
         responsible.enroll(service, "SOCORRISTA");
-        admin.ok("/callouts/" + service + "/responsible", "PUT", Map.of("userId", maria));
-        var e = enrollment(service, volunteer);
+        chiefClient.ok("/callouts/" + service + "/responsible", "PUT", Map.of("userId", maria));
+        return new ReplacementScenario(
+                service,
+                enrollment(service, volunteer),
+                requester,
+                responsible,
+                outsider,
+                chiefClient);
+    }
+
+    /** Registra la solicitud de reemplazo del voluntario y devuelve su identificador. */
+    UUID requestReplacement(ReplacementScenario scenario) throws Exception {
+        return UUID.fromString(
+                scenario.requester()
+                        .ok(scenario.cancelRequest(), "POST", REPLACEMENT_REQUEST)
+                        .get("id")
+                        .asText());
+    }
+
+    @Test
+    void replacementRequestRequiresAProposedNameAndOnlyTheEnrolledVolunteer() throws Exception {
+        var scenario = replacementScenario();
         assertEquals(
                 400,
-                user.request(
-                                "/enrollments/" + e + "/cancel-request",
+                scenario.requester()
+                        .request(
+                                scenario.cancelRequest(),
                                 "POST",
                                 Map.of("reason", "Sustento privado", "proposedReplacementName", ""))
                         .statusCode());
-        var body =
-                Map.of(
-                        "reason",
-                        "Sustento privado de Ana",
-                        "proposedReplacementName",
-                        "Lucía Vega");
         assertEquals(
                 403,
-                outsider.request("/enrollments/" + e + "/cancel-request", "POST", body)
+                scenario.outsider()
+                        .request(scenario.cancelRequest(), "POST", REPLACEMENT_REQUEST)
                         .statusCode());
-        var id =
-                UUID.fromString(
-                        user.ok("/enrollments/" + e + "/cancel-request", "POST", body)
-                                .get("id")
-                                .asText());
-        String link = "/justifications?request=" + id;
+        requestReplacement(scenario);
+        assertEquals(
+                400,
+                scenario.requester()
+                        .request(scenario.cancelRequest(), "POST", REPLACEMENT_REQUEST)
+                        .statusCode());
+    }
+
+    @Test
+    void replacementRequestNotifiesChiefsAndTheResponsibleOnce() throws Exception {
+        var scenario = replacementScenario();
+        String link = "/justifications?request=" + requestReplacement(scenario);
         assertEquals(
                 4,
                 db.queryForObject(
@@ -2510,50 +2638,79 @@ class WorkflowTest {
                         Integer.class,
                         link,
                         maria));
-        assertEquals(
-                400,
-                user.request("/enrollments/" + e + "/cancel-request", "POST", body).statusCode());
+    }
+
+    @Test
+    void responsibleSeesOnlyTheOperationalSummaryOfAReplacement() throws Exception {
+        var scenario = replacementScenario();
+        var id = requestReplacement(scenario);
+        var responsible = scenario.responsible();
         assertFalse(
                 responsible.ok("/justifications", "GET", null).toString().contains(id.toString()));
         var summary = responsible.ok("/justifications/" + id, "GET", null);
         assertTrue(summary.get("operational_only").asBoolean());
         assertFalse(summary.has("reason"));
         assertFalse(summary.has("history"));
-        assertEquals(403, outsider.request("/justifications/" + id, "GET", null).statusCode());
+        assertEquals(
+                403,
+                scenario.outsider().request("/justifications/" + id, "GET", null).statusCode());
         assertEquals(
                 403,
                 responsible
                         .request("/justifications/" + id + "/replacement-candidates", "GET", null)
                         .statusCode());
+    }
+
+    @Test
+    void replacementCannotBeApprovedWithoutAnAssignedReplacement() throws Exception {
+        var scenario = replacementScenario();
+        var id = requestReplacement(scenario);
+        var chiefClient = scenario.chief();
         assertEquals(
                 400,
-                admin.request(
+                chiefClient
+                        .request(
                                 "/justifications/" + id + "/resolve",
                                 "POST",
                                 Map.of("approved", true, "comment", "Sin reemplazo no se aprueba"))
                         .statusCode());
         assertEquals(
                 400,
-                admin.request(
+                chiefClient
+                        .request(
                                 "/justifications/" + id + "/replacement-resolution",
                                 "POST",
                                 Map.of("approved", true, "comment", "Falta asignar"))
                         .statusCode());
-        admin.ok(
-                "/justifications/" + id + "/replacement-resolution",
-                "POST",
-                Map.of("approved", false, "comment", "Sustento insuficiente"));
+    }
+
+    @Test
+    void rejectedReplacementKeepsTheEnrollmentAndAllowsANewRequest() throws Exception {
+        var scenario = replacementScenario();
+        var id = requestReplacement(scenario);
+        scenario.chief()
+                .ok(
+                        "/justifications/" + id + "/replacement-resolution",
+                        "POST",
+                        Map.of("approved", false, "comment", "Sustento insuficiente"));
         assertEquals(
                 "CONFIRMADA",
-                db.queryForObject("SELECT status FROM enrollments WHERE id=?", String.class, e));
+                db.queryForObject(
+                        "SELECT status FROM enrollments WHERE id=?",
+                        String.class,
+                        scenario.enrollment()));
         assertNull(
                 db.queryForObject(
                         "SELECT cancellation_requested_at FROM enrollments WHERE id=?",
                         Object.class,
-                        e));
+                        scenario.enrollment()));
         assertEquals(
-                "RECHAZADA", user.ok("/justifications/" + id, "GET", null).get("status").asText());
-        user.ok("/enrollments/" + e + "/cancel-request", "POST", body);
+                "RECHAZADA",
+                scenario.requester()
+                        .ok("/justifications/" + id, "GET", null)
+                        .get("status")
+                        .asText());
+        assertNotEquals(id, requestReplacement(scenario));
     }
 
     @Test
@@ -2852,6 +3009,7 @@ class WorkflowTest {
                                                             + "/api/v1/justifications/"
                                                             + id
                                                             + "/evidence"))
+                                    .header("Authorization", "Bearer " + client.accessToken)
                                     .GET()
                                     .build(),
                             HttpResponse.BodyHandlers.ofByteArray());
@@ -3011,7 +3169,7 @@ class WorkflowTest {
                 "Y-" + userId.toString().substring(0, 12));
         var user = new Client().login(email);
         var admin = new Client().login("jefatura@demo.pe");
-        assertFalse(user.ok("/callouts", "GET", null).toString().contains(first.toString()));
+        assertFalse(user.allCallouts().contains(first.toString()));
         var enrollmentBody = Map.of("requirementsAccepted", true, "position", "SOCORRISTA");
         assertEquals(
                 400,
@@ -3032,8 +3190,8 @@ class WorkflowTest {
                         "SELECT count(*) FROM notifications WHERE recipient_id=? AND type='CICLO_ANUAL'",
                         Integer.class,
                         userId));
-        assertTrue(user.ok("/callouts", "GET", null).toString().contains(first.toString()));
-        assertFalse(user.ok("/callouts", "GET", null).toString().contains(next.toString()));
+        assertTrue(user.allCallouts().contains(first.toString()));
+        assertFalse(user.allCallouts().contains(next.toString()));
         user.ok("/callouts/" + first + "/enrollments", "POST", enrollmentBody);
         assertEquals(
                 400,
@@ -3075,13 +3233,26 @@ class WorkflowTest {
                         .statusCode());
     }
 
-    @Test
-    void trainingNetHoursCarryAcrossYearsAndBothReportPdfsUseThoseBalances() throws Exception {
+    /** Voluntario en formación con 120 h netas en un año y 80 h netas en el siguiente. */
+    record NetHoursVolunteer(UUID id, String name, Client client, int year) {}
+
+    @FunctionalInterface
+    interface Scenario {
+        void run() throws Exception;
+    }
+
+    /**
+     * Tres servicios confirmados de 40 h en junio de cada año y una inasistencia de 20 h en julio
+     * del segundo año, que descuenta 40 h. Ningún mes de esos años tiene cierre aprobado.
+     */
+    NetHoursVolunteer trainingVolunteerWithNetHoursAcrossTwoYears() throws Exception {
         UUID userId = UUID.randomUUID();
+        String name = "Saldo multianual " + userId.toString().substring(0, 8);
         String email = "net-" + userId + "@demo.pe";
         db.update(
-                "INSERT INTO users(id,name,email,password_hash,role,graduated,status) SELECT ?,'Saldo entre años',?,password_hash,'VOLUNTARIO',false,'ACTIVO' FROM users WHERE id=?",
+                "INSERT INTO users(id,name,email,password_hash,role,graduated,status) SELECT ?,?,?,password_hash,'VOLUNTARIO',false,'ACTIVO' FROM users WHERE id=?",
                 userId,
+                name,
                 email,
                 volunteer);
         db.update(
@@ -3114,61 +3285,15 @@ class WorkflowTest {
         var absent = service(absenceStart, absenceStart.plusHours(20));
         fixtureEnrollment(absent, userId);
         maintenance.runMaintenance();
-        var user = new Client().login(email);
-        var admin = new Client().login("jefatura@demo.pe");
+        return new NetHoursVolunteer(userId, name, new Client().login(email), year);
+    }
+
+    /** Fija en 200 h las metas de formación y de graduados, y luego restaura la configuración. */
+    void withGraduationTargetsOf200Hours(Client admin, Scenario scenario) throws Exception {
         var settings = admin.ok("/administration", "GET", null);
         admin.ok("/administration", "PUT", Map.of("trainingHours", 200, "graduateHours", 200));
         try {
-            var progress = user.ok("/attendance/progress", "GET", null);
-            assertEquals(200, progress.get("progress").get("balance").asDouble());
-            assertTrue(progress.get("eligible_for_graduation").asBoolean());
-            assertEquals("ACUMULADO", progress.get("target_period").asText());
-            var first = user.ok("/attendance/year?year=" + year, "GET", null);
-            var second = user.ok("/attendance/year?year=" + (year + 1), "GET", null);
-            assertEquals(120, first.get("hours").asDouble());
-            assertEquals(80, second.get("hours").asDouble());
-            assertEquals(40, second.get("deductions").asDouble());
-            assertEquals(12, second.get("months").size());
-            try (var pdf =
-                    org.apache.pdfbox.Loader.loadPDF(
-                            user.pdf("/attendance/year/pdf?year=" + (year + 1)))) {
-                String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
-                assertTrue(text.contains("80.0"));
-                assertTrue(text.contains((year + 1) + "-07"));
-            }
-            user.pdf("/attendance/hours/pdf?month=" + (year + 1) + "-07");
-            admin.pdf("/reports/annual/pdf?year=" + (year + 1));
-            assertEquals(
-                    403, user.request("/reports/annual?year=" + year, "GET", null).statusCode());
-            assertEquals(
-                    403,
-                    user.request("/reports/annual/pdf?year=" + year, "GET", null).statusCode());
-            admin.ok(
-                    "/users/" + userId,
-                    "PUT",
-                    Map.of(
-                            "role",
-                            "VOLUNTARIO",
-                            "graduated",
-                            true,
-                            "status",
-                            "ACTIVO",
-                            "comment",
-                            "Meta neta multianual comprobada"));
-            assertEquals(
-                    200,
-                    db.queryForObject(
-                            "SELECT net_hours FROM graduation_history WHERE user_id=?",
-                            Double.class,
-                            userId));
-            assertEquals(
-                    "ANUAL",
-                    user.ok("/attendance/progress", "GET", null).get("target_period").asText());
-            assertEquals(
-                    80,
-                    user.ok("/attendance/year?year=" + (year + 1), "GET", null)
-                            .get("hours")
-                            .asDouble());
+            scenario.run();
         } finally {
             if (!settings.get("training_hours").isNull()
                     && !settings.get("graduate_hours").isNull())
@@ -3181,6 +3306,148 @@ class WorkflowTest {
                                 "graduateHours",
                                 settings.get("graduate_hours").asDouble()));
         }
+    }
+
+    static String pdfText(byte[] bytes) throws Exception {
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+        }
+    }
+
+    @Test
+    void trainingNetHoursCarryAcrossYearsIntoTheAccumulatedProgress() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        var admin = new Client().login("jefatura@demo.pe");
+        withGraduationTargetsOf200Hours(
+                admin,
+                () -> {
+                    var progress = trainee.client().ok("/attendance/progress", "GET", null);
+                    assertEquals(200, progress.get("progress").get("balance").asDouble());
+                    assertTrue(progress.get("eligible_for_graduation").asBoolean());
+                    assertEquals("ACUMULADO", progress.get("target_period").asText());
+                });
+    }
+
+    @Test
+    void annualHoursKeepTheNetBalanceOfEachYear() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        var user = trainee.client();
+        var first = user.ok("/attendance/year?year=" + trainee.year(), "GET", null);
+        var second = user.ok("/attendance/year?year=" + (trainee.year() + 1), "GET", null);
+        assertEquals(120, first.get("hours").asDouble());
+        assertEquals(80, second.get("hours").asDouble());
+        assertEquals(40, second.get("deductions").asDouble());
+        assertEquals(12, second.get("months").size());
+    }
+
+    @Test
+    void personalHourPdfsShowTheCarriedNetBalance() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        int year = trainee.year() + 1;
+        var user = trainee.client();
+        String annual = pdfText(user.pdf("/attendance/year/pdf?year=" + year));
+        assertTrue(annual.contains("80.0"));
+        assertTrue(annual.contains(year + "-07"));
+        String monthly = pdfText(user.pdf("/attendance/hours/pdf?month=" + year + "-07"));
+        assertTrue(monthly.contains("Deducciones: 40.0 h"));
+    }
+
+    @Test
+    void annualReportPdfShowsTheVolunteerNetBalanceOnlyToChiefs() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        int year = trainee.year() + 1;
+        var user = trainee.client();
+        var admin = new Client().login("jefatura@demo.pe");
+        String report = pdfText(admin.pdf("/reports/annual/pdf?year=" + year));
+        int start = report.indexOf(trainee.name());
+        assertTrue(start >= 0, trainee.name());
+        String section = report.substring(start, Math.min(report.length(), start + 300));
+        assertTrue(section.contains("80.0"), section);
+        assertEquals(403, user.request("/reports/annual?year=" + year, "GET", null).statusCode());
+        assertEquals(
+                403, user.request("/reports/annual/pdf?year=" + year, "GET", null).statusCode());
+    }
+
+    @Test
+    void graduationRecordsTheMultiYearNetBalanceAndSwitchesToTheAnnualTarget() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        var user = trainee.client();
+        var admin = new Client().login("jefatura@demo.pe");
+        withGraduationTargetsOf200Hours(
+                admin,
+                () -> {
+                    admin.ok(
+                            "/users/" + trainee.id(),
+                            "PUT",
+                            Map.of(
+                                    "role",
+                                    "VOLUNTARIO",
+                                    "graduated",
+                                    true,
+                                    "status",
+                                    "ACTIVO",
+                                    "comment",
+                                    "Meta neta multianual comprobada"));
+                    assertEquals(
+                            200,
+                            db.queryForObject(
+                                    "SELECT net_hours FROM graduation_history WHERE user_id=?",
+                                    Double.class,
+                                    trainee.id()));
+                    assertEquals(
+                            "ANUAL",
+                            user.ok("/attendance/progress", "GET", null)
+                                    .get("target_period")
+                                    .asText());
+                    assertEquals(
+                            80,
+                            user.ok("/attendance/year?year=" + (trainee.year() + 1), "GET", null)
+                                    .get("hours")
+                                    .asDouble());
+                });
+    }
+
+    @Test
+    void graduationKeepsFutureCommitmentsByRegisteringTheirAnnualCycles() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        var admin = new Client().login("jefatura@demo.pe");
+        var start = freeSlot();
+        var future = service(start, start.plusHours(3));
+        UUID commitment = UUID.randomUUID();
+        db.update(
+                "INSERT INTO enrollments(id,volunteer_id,callout_id,status,position) VALUES (?,?,?,'CONFIRMADA','SOCORRISTA')",
+                commitment,
+                trainee.id(),
+                future);
+        withGraduationTargetsOf200Hours(
+                admin,
+                () -> {
+                    admin.ok(
+                            "/users/" + trainee.id(),
+                            "PUT",
+                            Map.of(
+                                    "role",
+                                    "VOLUNTARIO",
+                                    "graduated",
+                                    true,
+                                    "status",
+                                    "ACTIVO",
+                                    "comment",
+                                    "Graduación con compromisos futuros"));
+                    assertEquals(
+                            List.of("GRADUACION"),
+                            db.queryForList(
+                                    "SELECT source FROM annual_enrollments WHERE user_id=? AND year=?",
+                                    String.class,
+                                    trainee.id(),
+                                    start.getYear()));
+                    assertEquals(
+                            "CONFIRMADA",
+                            db.queryForObject(
+                                    "SELECT status FROM enrollments WHERE id=?",
+                                    String.class,
+                                    commitment));
+                });
     }
 
     @Test
@@ -3440,7 +3707,8 @@ class WorkflowTest {
                 calloutId);
 
         // Ejecutar el repositorio JDBC real, sin mocks.
-        var members = new JdbcCalloutRepository(db).members(calloutId);
+        var members =
+                new JdbcCalloutRepository(db, new JdbcVolunteerEligibility(db)).members(calloutId);
 
         // Verificar: únicamente se devuelve el miembro confirmado.
         assertEquals(1, members.size());

@@ -40,7 +40,7 @@ describe('Login', () => {
   it('inicia sesión con correo y contraseña y entrega la sesión', async () => {
     // Arrange
     const session = { id: 'u1', name: 'Ana', email: 'ana@demo.pe', role: 'VOLUNTARIO', graduated: true };
-    vi.mocked(api).mockResolvedValue(session);
+    vi.mocked(api).mockResolvedValue({ accessToken: 'jwt', tokenType: 'Bearer', expiresIn: 900, user: session });
     const onLogin = vi.fn();
     renderAt(<Login onLogin={onLogin}/>);
     // Act

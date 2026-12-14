@@ -21,6 +21,7 @@ public class AdministrationUseCases extends UseCaseSupport {
         return repository.settings();
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void update(HourTargets targets) {
         require(chief(), "Solo jefatura configura las metas de horas.");
         repository.save(targets, actor().id(), now());

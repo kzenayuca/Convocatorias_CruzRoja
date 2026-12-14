@@ -25,6 +25,7 @@ import pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentReposito
 import pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentRepository.GraduationEligibilityData;
 import pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentSummary;
 import pe.cruzroja.convocatorias.shared.application.NotificationPublisher;
+import pe.cruzroja.convocatorias.shared.application.ServiceParticipation;
 
 /**
  * Real PostgreSQL contracts; fixtures roll back except the explicitly cleaned concurrency fixture.
@@ -46,6 +47,7 @@ class AnnualEnrollmentPersistenceTest {
     @Autowired JdbcTemplate sql;
     @Autowired ObjectMapper json;
     @Autowired NotificationPublisher notifications;
+    @Autowired ServiceParticipation participation;
 
     @Test
     void registrationIsIdempotentAndPreservesMetadataAndResponseShape() {
@@ -119,8 +121,15 @@ class AnnualEnrollmentPersistenceTest {
                             commitment(user, AT.plusYears(4), "PENDIENTE");
                             commitment(other, AT.plusYears(5), "CONFIRMADA");
 
-                            repository.preserveCommitments(user, CHIEF, AT);
-                            repository.preserveCommitments(user, CHIEF, AT.plusSeconds(1));
+                            var years = participation.commitmentYears(user, AT);
+                            assertEquals(Set.of(2040, 2042), years);
+                            repository.preserveCommitments(user, years, CHIEF, AT);
+                            repository.preserveCommitments(
+                                    user,
+                                    participation.commitmentYears(user, AT.plusSeconds(1)),
+                                    CHIEF,
+                                    AT.plusSeconds(1));
+                            repository.preserveCommitments(user, years, user, AT.plusDays(1));
                             entities.clear();
 
                             var cycles = repository.list(user);
@@ -196,7 +205,11 @@ class AnnualEnrollmentPersistenceTest {
                                             AT,
                                             new GraduationEligibilityData(150, 150),
                                             "Revisión");
-                                    repository.preserveCommitments(user, CHIEF, AT);
+                                    repository.preserveCommitments(
+                                            user,
+                                            participation.commitmentYears(user, AT),
+                                            CHIEF,
+                                            AT);
                                     notifications.publish(
                                             user, "CUENTA", "Graduación aprobada", "/profile");
                                     assertEquals(2, repository.list(user).size());

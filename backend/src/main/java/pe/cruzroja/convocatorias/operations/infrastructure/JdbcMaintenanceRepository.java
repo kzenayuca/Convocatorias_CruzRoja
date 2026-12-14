@@ -4,6 +4,7 @@ import java.time.*;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import pe.cruzroja.convocatorias.operations.application.CalloutView;
 import pe.cruzroja.convocatorias.operations.application.MaintenanceRepository;
 import pe.cruzroja.convocatorias.shared.infrastructure.JdbcSupport;
 
@@ -13,16 +14,17 @@ public class JdbcMaintenanceRepository extends JdbcSupport implements Maintenanc
         super(db);
     }
 
-    public List<Map<String, Object>> lockDue(LocalDateTime at) {
-        return rows(
-                """
-        SELECT id,title,start_at,end_at,deadline,kind,status,created_by,responsible_id,opened_at,closed_at,
-        total_volunteers,socorrista_slots,graduate_slots,trainee_slots,radio_slots,pilot_slots FROM callouts c WHERE c.status IN ('ABIERTA','CERRADA')
+    public List<CalloutView> lockDue(LocalDateTime at) {
+        return db.query(
+                JdbcCalloutRepository.VIEW
+                        + """
+         WHERE c.status IN ('ABIERTA','CERRADA')
         OR EXISTS(SELECT 1 FROM enrollments e WHERE e.callout_id=c.id AND e.status IN ('PENDIENTE','PENDIENTE_REEMPLAZO'))
         OR (c.end_at<=? AND c.status IN ('PUBLICADA','CONFIRMADA','FINALIZADA') AND EXISTS(SELECT 1 FROM enrollments e WHERE e.callout_id=c.id AND e.status IN ('CONFIRMADA','REEMPLAZADA') AND NOT EXISTS(SELECT 1 FROM attendance_records a WHERE a.enrollment_id=e.id)))
         OR (c.end_at<=? AND c.status='FINALIZADA' AND EXISTS(SELECT 1 FROM attendance_records a WHERE a.callout_id=c.id AND a.check_in IS NULL AND a.status='PENDIENTE_REVISION'))
-        OR (c.end_at<=? AND EXISTS(SELECT 1 FROM attendance_records a WHERE a.callout_id=c.id AND a.status='PENDIENTE_REVISION')) ORDER BY c.id FOR UPDATE
+        OR (c.end_at<=? AND EXISTS(SELECT 1 FROM attendance_records a WHERE a.callout_id=c.id AND a.status='PENDIENTE_REVISION')) ORDER BY c.id FOR UPDATE OF c
         """,
+                new CalloutViewMapper(),
                 at,
                 at,
                 at.minusDays(7));

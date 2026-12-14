@@ -8,6 +8,9 @@ public interface EnrollmentRepository {
 
     List<Map<String, Object>> byUser(UUID callout, UUID user, boolean lock);
 
+    /** Inscripciones propias en varias convocatorias, agrupadas por convocatoria, sin bloqueo. */
+    Map<UUID, List<Map<String, Object>>> byUserInCallouts(Collection<UUID> callouts, UUID user);
+
     void lockVolunteer(UUID user);
 
     List<Map<String, Object>> candidates(UUID callout);
@@ -38,6 +41,12 @@ public interface EnrollmentRepository {
     void review(UUID id, boolean approved, String comment, LocalDateTime at);
 
     List<UUID> commitments(UUID user);
+
+    /**
+     * Años de los servicios con inscripción confirmada del voluntario que empiezan desde {@code
+     * from}.
+     */
+    Set<Integer> confirmedServiceYears(UUID user, LocalDateTime from);
 
     List<Map<String, Object>> activeForUser(UUID callout, UUID user);
 

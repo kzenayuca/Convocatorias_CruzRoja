@@ -73,7 +73,7 @@ class AttendanceUseCasesTest {
         attendance.put("id", attendanceId);
 
         when(enrollments.find(enrollmentId, false)).thenReturn(enrollment);
-        when(workflow.locked(calloutId)).thenReturn(callout);
+        when(workflow.locked(calloutId)).thenAnswer(invocation -> CalloutFixture.from(callout));
         when(attendanceRecords.byEnrollment(enrollmentId)).thenReturn(attendance);
         when(userDirectory.chiefs()).thenReturn(List.of(chief));
         when(userDirectory.userName(volunteer)).thenReturn("Ana Torres");
@@ -83,16 +83,12 @@ class AttendanceUseCasesTest {
                         new AttendanceUseCases.Repositories(
                                 attendanceRecords,
                                 attendanceReviews,
-                                mock(JustificationRepository.class),
-                                mock(MonthlyReportRepository.class),
                                 userDirectory,
                                 enrollments,
                                 mock(CalloutRepository.class)),
                         workflow,
-                        mock(ServiceMaintenance.class),
                         mock(MonthlyLedger.class),
-                        mock(GraduationSettings.class),
-                        mock(ImageInspector.class),
+                        mock(GraduationTracking.class),
                         new UseCaseEnvironment(context, notifications));
     }
 

@@ -2,7 +2,6 @@ package pe.cruzroja.convocatorias.operations.application;
 
 import static pe.cruzroja.convocatorias.shared.application.Projection.id;
 import static pe.cruzroja.convocatorias.shared.application.Projection.text;
-import static pe.cruzroja.convocatorias.shared.application.Projection.time;
 import static pe.cruzroja.convocatorias.shared.domain.Rules.required;
 import static pe.cruzroja.convocatorias.shared.domain.Rules.valid;
 
@@ -19,7 +18,8 @@ import pe.cruzroja.convocatorias.shared.application.UseCaseSupport;
 
 /** Asigna, cambia y consulta responsables de convocatorias. */
 public class ResponsibleManagement extends UseCaseSupport {
-    private final CalloutRepository repository;
+    private final CalloutReadRepository repository;
+    private final CalloutResponsibleRepository responsible;
     private final EnrollmentRepository enrollments;
     private final CalloutWorkflow workflow;
     private final MonthlyLedger ledger;
@@ -31,8 +31,20 @@ public class ResponsibleManagement extends UseCaseSupport {
             MonthlyLedger ledger,
             ExecutionContext context,
             NotificationPublisher notifications) {
+        this(repository, repository, enrollments, workflow, ledger, context, notifications);
+    }
+
+    public ResponsibleManagement(
+            CalloutReadRepository repository,
+            CalloutResponsibleRepository responsible,
+            EnrollmentRepository enrollments,
+            CalloutWorkflow workflow,
+            MonthlyLedger ledger,
+            ExecutionContext context,
+            NotificationPublisher notifications) {
         super(context, notifications);
         this.repository = repository;
+        this.responsible = responsible;
         this.enrollments = enrollments;
         this.workflow = workflow;
         this.ledger = ledger;
@@ -50,7 +62,7 @@ public class ResponsibleManagement extends UseCaseSupport {
     public List<Map<String, Object>> candidates(UUID calloutId) {
         require(chief(), "Solo jefatura asigna responsables.");
         var callout = repository.snapshot(calloutId, false);
-        return repository.responsibleCandidates(calloutId).stream()
+        return responsible.responsibleCandidates(calloutId).stream()
                 .filter(user -> !workflow.overlap(callout, id(user, "id")))
                 .toList();
     }
@@ -73,19 +85,19 @@ public class ResponsibleManagement extends UseCaseSupport {
 
     public List<Map<String, Object>> history(UUID calloutId) {
         require(chief(), "Solo jefatura consulta el historial de responsables.");
-        return repository.responsibleHistory(calloutId);
+        return responsible.responsibleHistory(calloutId);
     }
 
-    private void setResponsible(Map<String, Object> callout, UUID user, String reason) {
-        UUID calloutId = id(callout, "id");
+    private void setResponsible(CalloutView callout, UUID user, String reason) {
+        UUID calloutId = callout.id();
         ledger.ensureOpen(callout);
         valid(
-                user == null || text(callout, "kind").equals("SERVICIO"),
+                user == null || callout.kind().equals("SERVICIO"),
                 "El ingreso no requiere un responsable de servicio.");
-        var status = CalloutStatus.parse(text(callout, "status"));
+        var status = CalloutStatus.parse(callout.status());
         valid(
-                time(callout, "start_at").isAfter(now())
-                        && callout.get("opened_at") == null
+                callout.startAt().isAfter(now())
+                        && callout.openedAt() == null
                         && status != CalloutStatus.CANCELADA
                         && status != CalloutStatus.FINALIZADA,
                 "Asigna al responsable antes del servicio.");
@@ -112,8 +124,8 @@ public class ResponsibleManagement extends UseCaseSupport {
                     !enrollments.replacementRequested(calloutId, user),
                     "Resuelve primero la solicitud de reemplazo de esta persona.");
         }
-        repository.changeResponsible(
-                calloutId, id(callout, "responsible_id"), user, actor().id(), now(), reason);
+        responsible.changeResponsible(
+                calloutId, callout.responsibleId(), user, actor().id(), now(), reason);
         workflow.synchronize(workflow.locked(calloutId));
         workflow.announce(workflow.locked(calloutId), "Responsable actualizado por jefatura.");
     }

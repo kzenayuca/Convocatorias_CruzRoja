@@ -31,8 +31,8 @@ class ServiceMaintenanceTest {
     @Test
     void closedMonthSkipsAllServiceMutationsButStillPreparesPreviousMonth() {
         var callout = endedService();
-        when(repository.lockDue(NOW)).thenReturn(List.of(callout));
-        when(ledger.closed(callout)).thenReturn(true);
+        when(repository.lockDue(NOW)).thenReturn(List.of(CalloutFixture.from(callout)));
+        when(ledger.closed(CalloutFixture.from(callout))).thenReturn(true);
         maintenance.runMaintenance();
         verifyNoInteractions(workflow);
         verify(repository, never()).pendingEnrollments(any());
@@ -46,12 +46,13 @@ class ServiceMaintenanceTest {
         callout.put("status", "ABIERTA");
         callout.remove("opened_at");
         callout.put("deadline", NOW);
-        when(repository.lockDue(NOW)).thenReturn(List.of(callout));
+        when(repository.lockDue(NOW)).thenReturn(List.of(CalloutFixture.from(callout)));
         maintenance.runMaintenance();
         var order = inOrder(workflow);
-        order.verify(workflow).synchronize(callout);
-        order.verify(workflow).complete(callout);
-        order.verify(workflow).cancel(eq(callout), contains("puestos obligatorios"));
+        order.verify(workflow).synchronize(CalloutFixture.from(callout));
+        order.verify(workflow).complete(CalloutFixture.from(callout));
+        order.verify(workflow)
+                .cancel(eq(CalloutFixture.from(callout)), contains("puestos obligatorios"));
         verify(repository, never()).pendingEnrollments(any());
     }
 
@@ -61,7 +62,7 @@ class ServiceMaintenanceTest {
         var attendance = new HashMap<String, Object>();
         attendance.put("id", enrollment);
         attendance.put("volunteer_id", volunteer);
-        when(repository.lockDue(NOW)).thenReturn(List.of(callout));
+        when(repository.lockDue(NOW)).thenReturn(List.of(CalloutFixture.from(callout)));
         when(repository.accepted(calloutId))
                 .thenReturn(List.of(Map.of("id", enrollment, "volunteer_id", volunteer)));
         when(repository.lockPendingAttendance(calloutId)).thenReturn(List.of(attendance));
@@ -78,7 +79,7 @@ class ServiceMaintenanceTest {
     void attendanceIsNotAutoConfirmedBeforeSevenDays() {
         var callout = endedService();
         callout.put("end_at", NOW.minusDays(7).plusSeconds(1));
-        when(repository.lockDue(NOW)).thenReturn(List.of(callout));
+        when(repository.lockDue(NOW)).thenReturn(List.of(CalloutFixture.from(callout)));
         maintenance.runMaintenance();
         verify(repository).markUnattended(calloutId);
         verify(repository, never()).lockPendingAttendance(any());
@@ -89,7 +90,7 @@ class ServiceMaintenanceTest {
         var callout = endedService();
         callout.put("status", "CANCELADA");
         callout.put("start_at", NOW);
-        when(repository.lockDue(NOW)).thenReturn(List.of(callout));
+        when(repository.lockDue(NOW)).thenReturn(List.of(CalloutFixture.from(callout)));
         when(repository.pendingEnrollments(calloutId))
                 .thenReturn(List.of(Map.of("id", enrollment, "volunteer_id", volunteer)));
         maintenance.runMaintenance();
@@ -104,7 +105,7 @@ class ServiceMaintenanceTest {
         var callout = endedService();
         callout.put("status", "CANCELADA");
         callout.put("start_at", NOW.plusSeconds(1));
-        when(repository.lockDue(NOW)).thenReturn(List.of(callout));
+        when(repository.lockDue(NOW)).thenReturn(List.of(CalloutFixture.from(callout)));
         when(repository.pendingEnrollments(calloutId))
                 .thenReturn(List.of(Map.of("id", enrollment, "volunteer_id", volunteer)));
 

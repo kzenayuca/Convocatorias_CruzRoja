@@ -17,7 +17,6 @@ public class ReplacementUseCases extends UseCaseSupport {
     private static final String ENROLLMENT_ID = "enrollment_id";
     private static final String REEMPLAZO = "REEMPLAZO";
     private static final String PENDIENTE = "PENDIENTE";
-    private static final String RESPONSIBLE_ID = "responsible_id";
     private static final String SURNAMES = "surnames";
     private static final String TITLE = "title";
     private static final String POSITION = "position";
@@ -64,6 +63,7 @@ public class ReplacementUseCases extends UseCaseSupport {
         }
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public Map<String, UUID> submit(UUID enrollmentId, Request request, byte[] evidenceImage) {
         require(!chief(), "Jefatura no ocupa plazas de voluntario.");
         var initial = enrollments.find(enrollmentId, false);
@@ -74,14 +74,11 @@ public class ReplacementUseCases extends UseCaseSupport {
                 "Solo puedes solicitar tu propio reemplazo.");
         valid(
                 CONFIRMADA.equals(enrollment.get(STATUS))
-                        && "SERVICIO".equals(callout.get("kind"))
+                        && "SERVICIO".equals(callout.kind())
                         && isBeforeOperation(callout),
                 "La inscripción no admite una solicitud de reemplazo.");
         ReplacementRequest.submit(
-                request.reason(),
-                request.proposedReplacementName(),
-                time(callout, START_AT),
-                now());
+                request.reason(), request.proposedReplacementName(), callout.startAt(), now());
         ledger.ensureOpen(callout);
         ensureNoPendingReplacement(enrollmentId);
         var evidence = EvidenceFile.inspect(evidenceImage, images);
@@ -102,9 +99,9 @@ public class ReplacementUseCases extends UseCaseSupport {
     }
 
     /** El servicio sigue abierto o cerrado a inscripciones, pero todavía no se inició. */
-    private static boolean isBeforeOperation(Map<String, Object> callout) {
-        return callout.get("opened_at") == null
-                && Set.of("ABIERTA", "CERRADA").contains(callout.get(STATUS));
+    private static boolean isBeforeOperation(CalloutView callout) {
+        return callout.openedAt() == null
+                && Set.of("ABIERTA", "CERRADA").contains(callout.status());
     }
 
     private void ensureNoPendingReplacement(UUID enrollmentId) {
@@ -119,12 +116,11 @@ public class ReplacementUseCases extends UseCaseSupport {
     }
 
     private void notifyReplacementRequested(
-            UUID requestId, Map<String, Object> callout, String proposedReplacementName) {
+            UUID requestId, CalloutView callout, String proposedReplacementName) {
         var justification = justificationRecords.justification(requestId, false);
         var recipients = new LinkedHashSet<>(userDirectory.chiefs());
-        if (callout.get(RESPONSIBLE_ID) != null
-                && !actor().id().equals(callout.get(RESPONSIBLE_ID)))
-            recipients.add(id(callout, RESPONSIBLE_ID));
+        if (callout.responsibleId() != null && !actor().id().equals(callout.responsibleId()))
+            recipients.add(callout.responsibleId());
         String link = "/justifications?request=" + requestId;
         for (var recipient : recipients)
             notifyUser(
@@ -134,7 +130,7 @@ public class ReplacementUseCases extends UseCaseSupport {
                             + " "
                             + justification.get(SURNAMES)
                             + " solicita reemplazo en "
-                            + callout.get(TITLE)
+                            + callout.title()
                             + (proposedReplacementName == null
                                     ? ". Solicita que Jefatura busque y asigne a la persona."
                                     : ". Persona propuesta: " + proposedReplacementName)
@@ -158,7 +154,7 @@ public class ReplacementUseCases extends UseCaseSupport {
         var callout = workflow.locked(id(justification, CALLOUT_ID));
         require(
                 REEMPLAZO.equals(justification.get("kind"))
-                        && actor().id().equals(callout.get(RESPONSIBLE_ID))
+                        && actor().id().equals(callout.responsibleId())
                         && workflow.canOperate(callout),
                 "No puedes consultar esta justificación.");
         var summary = new LinkedHashMap<String, Object>();
@@ -196,7 +192,7 @@ public class ReplacementUseCases extends UseCaseSupport {
         var enrollment = enrollments.find(id(justification, ENROLLMENT_ID), false);
         var callout = workflow.locked(id(justification, CALLOUT_ID));
         if (!acceptsReplacement(justification, enrollment, callout)) return List.of();
-        return enrollments.candidates(id(callout, "id")).stream()
+        return enrollments.candidates(callout.id()).stream()
                 .filter(
                         user ->
                                 !user.get("id").equals(enrollment.get(VOLUNTEER_ID))
@@ -207,22 +203,22 @@ public class ReplacementUseCases extends UseCaseSupport {
     private boolean acceptsReplacement(
             Map<String, Object> justification,
             Map<String, Object> enrollment,
-            Map<String, Object> callout) {
+            CalloutView callout) {
         return PENDIENTE.equals(justification.get(STATUS))
                 && CONFIRMADA.equals(enrollment.get(STATUS))
-                && callout.get("opened_at") == null
-                && time(callout, START_AT).isAfter(now())
-                && Set.of("ABIERTA", "CERRADA").contains(callout.get(STATUS));
+                && callout.openedAt() == null
+                && callout.startAt().isAfter(now())
+                && Set.of("ABIERTA", "CERRADA").contains(callout.status());
     }
 
-    private boolean compatible(
-            Map<String, Object> callout, Map<String, Object> enrollment, UUID user) {
+    private boolean compatible(CalloutView callout, Map<String, Object> enrollment, UUID user) {
         String position = text(enrollment, POSITION);
         return workflow.qualified(callout, user, position)
                 && !workflow.overlap(callout, user)
                 && workflow.canAdmit(callout, user, position, id(enrollment, VOLUNTEER_ID));
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void resolve(UUID requestId, Resolution resolution) {
         require(chief(), "Solo Jefatura asigna reemplazos y resuelve justificaciones.");
         var initial = justificationRecords.justification(requestId, false);
@@ -251,7 +247,7 @@ public class ReplacementUseCases extends UseCaseSupport {
     private void assignReplacement(
             UUID requestId,
             Resolution resolution,
-            Map<String, Object> callout,
+            CalloutView callout,
             Map<String, Object> enrollment,
             Map<String, Object> justification) {
         UUID selected = resolution.replacementUserId();
@@ -259,7 +255,7 @@ public class ReplacementUseCases extends UseCaseSupport {
                 id(enrollment, VOLUNTEER_ID),
                 selected,
                 resolution.requirementsVerified(),
-                time(callout, START_AT),
+                callout.startAt(),
                 now());
         ledger.ensureOpen(callout);
         valid(
@@ -269,7 +265,7 @@ public class ReplacementUseCases extends UseCaseSupport {
         valid(
                 compatible(callout, enrollment, selected),
                 "El reemplazo no cumple la graduación, habilitaciones, cupos reservados o disponibilidad horaria.");
-        var existingEnrollments = enrollments.byUser(id(callout, "id"), selected, true);
+        var existingEnrollments = enrollments.byUser(callout.id(), selected, true);
         valid(
                 existingEnrollments.isEmpty()
                         || Set.of(PENDIENTE, "EXPIRADA")
@@ -284,12 +280,12 @@ public class ReplacementUseCases extends UseCaseSupport {
         enrollments.save(
                 existingEnrollments.isEmpty() ? null : id(existingEnrollments.get(0), "id"),
                 selected,
-                id(callout, "id"),
+                callout.id(),
                 text(enrollment, POSITION),
                 id(enrollment, "id"),
                 actor().id(),
                 now());
-        var replacementEnrollment = enrollments.byUser(id(callout, "id"), selected, true).get(0);
+        var replacementEnrollment = enrollments.byUser(callout.id(), selected, true).get(0);
         enrollments.review(id(replacementEnrollment, "id"), true, resolution.comment(), now());
         justificationRecords.assignedReplacement(requestId, selected);
         workflow.assignResponsible(callout);
@@ -302,16 +298,16 @@ public class ReplacementUseCases extends UseCaseSupport {
                         + " "
                         + justification.get(SURNAMES)
                         + " en "
-                        + callout.get(TITLE)
+                        + callout.title()
                         + ". Puesto: "
                         + enrollment.get(POSITION),
-                "/callouts/" + callout.get("id"));
+                "/callouts/" + callout.id());
     }
 
     private void notifyResolution(
             UUID requestId,
             Resolution resolution,
-            Map<String, Object> callout,
+            CalloutView callout,
             Map<String, Object> justification) {
         String link = "/justifications?request=" + requestId;
         notifyUser(
@@ -325,12 +321,12 @@ public class ReplacementUseCases extends UseCaseSupport {
                         + resolution.comment(),
                 link);
         boolean responsibleIsAnotherPerson =
-                callout.get(RESPONSIBLE_ID) != null
+                callout.responsibleId() != null
                         && !Objects.equals(
-                                callout.get(RESPONSIBLE_ID), justification.get(VOLUNTEER_ID));
+                                callout.responsibleId(), justification.get(VOLUNTEER_ID));
         if (responsibleIsAnotherPerson)
             notifyUser(
-                    id(callout, RESPONSIBLE_ID),
+                    callout.responsibleId(),
                     REEMPLAZO,
                     "Solicitud de "
                             + justification.get("name")

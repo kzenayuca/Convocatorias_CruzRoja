@@ -141,29 +141,18 @@ class UseCasesTest {
     @Test
     void chiefHasNoHoursTargetWithoutQueryingHours() {
         when(context.actor()).thenReturn(new Actor(chief, "JEFATURA", true));
-        var records = mock(AttendanceRecordRepository.class);
-        var reviews = mock(AttendanceReviewRepository.class);
-        var justifications = mock(JustificationRepository.class);
         var reports = mock(MonthlyReportRepository.class);
         var directory = mock(AttendanceDirectoryRepository.class);
+        var ledger = mock(MonthlyLedger.class);
         var useCase =
-                new AttendanceUseCases(
-                        new AttendanceUseCases.Repositories(
-                                records,
-                                reviews,
-                                justifications,
-                                reports,
-                                directory,
-                                mock(EnrollmentRepository.class),
-                                mock(CalloutRepository.class)),
-                        mock(CalloutWorkflow.class),
-                        mock(ServiceMaintenance.class),
-                        mock(MonthlyLedger.class),
+                new GraduationTracking(
+                        new AttendanceBalances(reports, directory, ledger, context),
+                        reports,
+                        directory,
                         mock(GraduationSettings.class),
-                        mock(ImageInspector.class),
                         new UseCaseEnvironment(context, notices));
         assertEquals(false, ((Map<?, ?>) useCase.progress()).get("applicable"));
-        verifyNoInteractions(records, reviews, justifications, reports, directory);
+        verifyNoInteractions(reports, directory, ledger);
     }
 
     @Test
@@ -186,7 +175,7 @@ class UseCasesTest {
                         "PENDIENTE");
         when(justifications.justification(justification, false)).thenReturn(j);
         when(justifications.justification(justification, true)).thenReturn(j);
-        var c = Map.<String, Object>of("id", callout, "start_at", start);
+        var c = CalloutFixture.from(Map.of("id", callout, "start_at", start));
         when(workflow.locked(callout)).thenReturn(c);
         when(ledger.closed(c)).thenReturn(true);
         var attendance =
@@ -207,21 +196,17 @@ class UseCasesTest {
                                 "justification_kind",
                                 "AUSENCIA"));
         when(justifications.justificationAttendance(justification)).thenReturn(attendance);
+        var graduation = mock(GraduationTracking.class);
         var useCase =
-                new AttendanceUseCases(
-                        new AttendanceUseCases.Repositories(
+                new JustificationUseCases(
+                        new JustificationUseCases.Repositories(
                                 mock(AttendanceRecordRepository.class),
-                                mock(AttendanceReviewRepository.class),
                                 justifications,
-                                mock(MonthlyReportRepository.class),
-                                mock(AttendanceDirectoryRepository.class),
-                                mock(EnrollmentRepository.class),
-                                mock(CalloutRepository.class)),
+                                mock(AttendanceDirectoryRepository.class)),
                         workflow,
-                        mock(ServiceMaintenance.class),
                         ledger,
-                        mock(GraduationSettings.class),
                         mock(ImageInspector.class),
+                        graduation,
                         new UseCaseEnvironment(context, notices));
         useCase.resolve(
                 justification, new AttendanceUseCases.Resolution(true, "Evidencia verificada"));
@@ -237,6 +222,7 @@ class UseCasesTest {
                         eq("JUSTIFICACION"),
                         contains("aprobada"),
                         eq("/justifications?request=" + justification));
+        verify(graduation).alertIfEligible(user);
     }
 
     @Test
@@ -266,7 +252,7 @@ class UseCasesTest {
         calloutData.put("created_by", chief);
         calloutData.put("responsible_id", chief);
 
-        workflow.cancel(calloutData, "Cambio de fecha");
+        workflow.cancel(CalloutFixture.from(calloutData), "Cambio de fecha");
 
         verify(repository).cancel(callout, "Cambio de fecha");
         verify(notices)

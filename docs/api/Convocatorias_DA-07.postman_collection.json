@@ -1,0 +1,770 @@
+{
+  "info": {
+    "_postman_id": "865912c7-3160-43d3-aaa9-0f332aa0d665",
+    "name": "Operaciones · Convocatorias (DA-07)",
+    "description": "Pruebas de aceptación BDD del listado paginado. Colección = módulo Operaciones; carpeta = Feature; request = Escenario. GIVEN en Pre-request, WHEN en la petición, THEN en Post-response.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Feature: Listado paginado de convocatorias (GET /callouts)",
+      "description": "Como usuario quiero ver las convocatorias por páginas, con búsqueda y permisos, para encontrar un servicio sin cargar todo el historial.",
+      "item": [
+        {
+          "name": "Escenario: jefatura lista la primera página de convocatorias vigentes",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: hay una sesión iniciada como chief",
+                  "const base = pm.environment.get('baseUrl');",
+                  "pm.sendRequest({ url: base + '/auth/csrf', method: 'GET' }, (error, csrf) => {",
+                  "  if (error) throw error;",
+                  "  const { token, headerName } = csrf.json();",
+                  "  pm.sendRequest({",
+                  "    url: base + '/auth/login', method: 'POST',",
+                  "    header: [{ key: 'Content-Type', value: 'application/json' }, { key: headerName, value: token }],",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('chiefEmail'), password: pm.environment.get('password') }) }",
+                  "  }, (loginError, login) => {",
+                  "    if (loginError) throw loginError;",
+                  "    if (login.code !== 200) throw new Error('No se pudo iniciar sesión como chief: HTTP ' + login.code);",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 200', () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test('la respuesta tiene la forma de una página', () => {",
+                  "  pm.expect(page).to.have.all.keys('items', 'page', 'size', 'totalItems', 'totalPages');",
+                  "  pm.expect(page.items).to.be.an('array');",
+                  "  pm.expect(page.items.length).to.be.at.most(page.size);",
+                  "  pm.expect(page.totalPages).to.eql(Math.ceil(page.totalItems / page.size));",
+                  "});",
+                  "pm.test('los resultados conservan el orden por inicio', () => {",
+                  "  const starts = page.items.map(c => new Date(c.start_at).getTime());",
+                  "  pm.expect(starts).to.eql([...starts].sort((a, b) => a - b));",
+                  "});",
+                  "pm.test('solo incluye servicios que no han terminado', () => {",
+                  "  page.items.forEach(c => pm.expect(new Date(c.end_at).getTime()).to.be.above(Date.now() - 60000));",
+                  "});",
+                  "pm.test('cada convocatoria conserva los campos que usa la interfaz', () => {",
+                  "  page.items.forEach(c => pm.expect(c).to.include.keys('id', 'title', 'status', 'positions', 'can_edit', 'my_enrollment', 'coverage', 'execution'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Given una sesión de jefatura. When pide la página 0 de vigentes. Then recibe como máximo pageSize convocatorias vigentes ordenadas por inicio.",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=false&page=0&size={{pageSize}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "{{pageSize}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Escenario: jefatura navega a la segunda página sin repetir convocatorias",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: hay una sesión iniciada como chief",
+                  "const base = pm.environment.get('baseUrl');",
+                  "pm.sendRequest({ url: base + '/auth/csrf', method: 'GET' }, (error, csrf) => {",
+                  "  if (error) throw error;",
+                  "  const { token, headerName } = csrf.json();",
+                  "  pm.sendRequest({",
+                  "    url: base + '/auth/login', method: 'POST',",
+                  "    header: [{ key: 'Content-Type', value: 'application/json' }, { key: headerName, value: token }],",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('chiefEmail'), password: pm.environment.get('password') }) }",
+                  "  }, (loginError, login) => {",
+                  "    if (loginError) throw loginError;",
+                  "    if (login.code !== 200) throw new Error('No se pudo iniciar sesión como chief: HTTP ' + login.code);",
+                  "    // GIVEN: ya se consultó la página 0",
+                  "    pm.sendRequest({ url: base + '/callouts?history=false&page=0&size=' + pm.environment.get('pageSize'), method: 'GET' }, (e, first) => {",
+                  "      if (e) throw e;",
+                  "      pm.variables.set('firstPageIds', JSON.stringify(first.json().items.map(c => c.id)));",
+                  "      pm.variables.set('firstPageTotal', String(first.json().totalItems));",
+                  "    });",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 200', () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test('la respuesta tiene la forma de una página', () => {",
+                  "  pm.expect(page).to.have.all.keys('items', 'page', 'size', 'totalItems', 'totalPages');",
+                  "  pm.expect(page.items).to.be.an('array');",
+                  "  pm.expect(page.items.length).to.be.at.most(page.size);",
+                  "  pm.expect(page.totalPages).to.eql(Math.ceil(page.totalItems / page.size));",
+                  "});",
+                  "const firstPage = JSON.parse(pm.variables.get('firstPageIds') || '[]');",
+                  "pm.test('la página 1 no repite convocatorias de la página 0', () => {",
+                  "  page.items.forEach(c => pm.expect(firstPage).to.not.include(c.id));",
+                  "});",
+                  "pm.test('el total no cambia al navegar', () => pm.expect(page.totalItems).to.eql(Number(pm.variables.get('firstPageTotal'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Given la página 0 ya consultada. When pide la página 1. Then no hay convocatorias repetidas y el total se mantiene.",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=false&page=1&size={{pageSize}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "size",
+                  "value": "{{pageSize}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Escenario: buscar por texto filtra en el servidor antes de paginar",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: hay una sesión iniciada como chief",
+                  "const base = pm.environment.get('baseUrl');",
+                  "pm.sendRequest({ url: base + '/auth/csrf', method: 'GET' }, (error, csrf) => {",
+                  "  if (error) throw error;",
+                  "  const { token, headerName } = csrf.json();",
+                  "  pm.sendRequest({",
+                  "    url: base + '/auth/login', method: 'POST',",
+                  "    header: [{ key: 'Content-Type', value: 'application/json' }, { key: headerName, value: token }],",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('chiefEmail'), password: pm.environment.get('password') }) }",
+                  "  }, (loginError, login) => {",
+                  "    if (loginError) throw loginError;",
+                  "    if (login.code !== 200) throw new Error('No se pudo iniciar sesión como chief: HTTP ' + login.code);",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 200', () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test('la respuesta tiene la forma de una página', () => {",
+                  "  pm.expect(page).to.have.all.keys('items', 'page', 'size', 'totalItems', 'totalPages');",
+                  "  pm.expect(page.items).to.be.an('array');",
+                  "  pm.expect(page.items.length).to.be.at.most(page.size);",
+                  "  pm.expect(page.totalPages).to.eql(Math.ceil(page.totalItems / page.size));",
+                  "});",
+                  "const text = pm.environment.get('searchText').toLowerCase();",
+                  "pm.test('todas las convocatorias coinciden con el texto buscado', () => {",
+                  "  page.items.forEach(c => {",
+                  "    const searchable = [c.service_code, c.title, c.service_type, c.location].filter(Boolean).join(' ').toLowerCase();",
+                  "    pm.expect(searchable).to.include(text);",
+                  "  });",
+                  "});",
+                  "pm.test('los resultados conservan el orden por inicio', () => {",
+                  "  const starts = page.items.map(c => new Date(c.start_at).getTime());",
+                  "  pm.expect(starts).to.eql([...starts].sort((a, b) => a - b));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Given una sesión de jefatura. When busca searchText. Then cada resultado contiene el texto en código, título, tipo o lugar.",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=false&page=0&size={{pageSize}}&q={{searchText}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "{{pageSize}}"
+                },
+                {
+                  "key": "q",
+                  "value": "{{searchText}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Escenario: buscar por la etiqueta del estado",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: hay una sesión iniciada como chief",
+                  "const base = pm.environment.get('baseUrl');",
+                  "pm.sendRequest({ url: base + '/auth/csrf', method: 'GET' }, (error, csrf) => {",
+                  "  if (error) throw error;",
+                  "  const { token, headerName } = csrf.json();",
+                  "  pm.sendRequest({",
+                  "    url: base + '/auth/login', method: 'POST',",
+                  "    header: [{ key: 'Content-Type', value: 'application/json' }, { key: headerName, value: token }],",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('chiefEmail'), password: pm.environment.get('password') }) }",
+                  "  }, (loginError, login) => {",
+                  "    if (loginError) throw loginError;",
+                  "    if (login.code !== 200) throw new Error('No se pudo iniciar sesión como chief: HTTP ' + login.code);",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 200', () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test('la respuesta tiene la forma de una página', () => {",
+                  "  pm.expect(page).to.have.all.keys('items', 'page', 'size', 'totalItems', 'totalPages');",
+                  "  pm.expect(page.items).to.be.an('array');",
+                  "  pm.expect(page.items.length).to.be.at.most(page.size);",
+                  "  pm.expect(page.totalPages).to.eql(Math.ceil(page.totalItems / page.size));",
+                  "});",
+                  "pm.test('cada resultado está completo o contiene el texto', () => {",
+                  "  page.items.forEach(c => {",
+                  "    const searchable = [c.service_code, c.title, c.service_type, c.location].filter(Boolean).join(' ').toLowerCase();",
+                  "    pm.expect(c.status === 'CERRADA' || searchable.includes('completa')).to.be.true;",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Given la etiqueta 'Completa' corresponde al estado CERRADA. When busca 'completa' con statuses=CERRADA. Then recibe convocatorias CERRADA.",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=false&page=0&size={{pageSize}}&q=completa&statuses=CERRADA",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "{{pageSize}}"
+                },
+                {
+                  "key": "q",
+                  "value": "completa"
+                },
+                {
+                  "key": "statuses",
+                  "value": "CERRADA"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Escenario: voluntario solo ve convocatorias publicadas o que gestiona",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: hay una sesión iniciada como volunteer",
+                  "const base = pm.environment.get('baseUrl');",
+                  "pm.sendRequest({ url: base + '/auth/csrf', method: 'GET' }, (error, csrf) => {",
+                  "  if (error) throw error;",
+                  "  const { token, headerName } = csrf.json();",
+                  "  pm.sendRequest({",
+                  "    url: base + '/auth/login', method: 'POST',",
+                  "    header: [{ key: 'Content-Type', value: 'application/json' }, { key: headerName, value: token }],",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('volunteerEmail'), password: pm.environment.get('password') }) }",
+                  "  }, (loginError, login) => {",
+                  "    if (loginError) throw loginError;",
+                  "    if (login.code !== 200) throw new Error('No se pudo iniciar sesión como volunteer: HTTP ' + login.code);",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 200', () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test('la respuesta tiene la forma de una página', () => {",
+                  "  pm.expect(page).to.have.all.keys('items', 'page', 'size', 'totalItems', 'totalPages');",
+                  "  pm.expect(page.items).to.be.an('array');",
+                  "  pm.expect(page.items.length).to.be.at.most(page.size);",
+                  "  pm.expect(page.totalPages).to.eql(Math.ceil(page.totalItems / page.size));",
+                  "});",
+                  "pm.test('no aparecen borradores, canceladas ni finalizadas ajenas', () => {",
+                  "  page.items.filter(c => !c.can_edit).forEach(c => pm.expect(['ABIERTA', 'CERRADA']).to.include(c.status));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Given una sesión de voluntario. When lista vigentes. Then solo recibe convocatorias ABIERTA o CERRADA, salvo las que gestiona.",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=false&page=0&size=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "100"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Escenario: voluntario consulta su historial",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: hay una sesión iniciada como volunteer",
+                  "const base = pm.environment.get('baseUrl');",
+                  "pm.sendRequest({ url: base + '/auth/csrf', method: 'GET' }, (error, csrf) => {",
+                  "  if (error) throw error;",
+                  "  const { token, headerName } = csrf.json();",
+                  "  pm.sendRequest({",
+                  "    url: base + '/auth/login', method: 'POST',",
+                  "    header: [{ key: 'Content-Type', value: 'application/json' }, { key: headerName, value: token }],",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('volunteerEmail'), password: pm.environment.get('password') }) }",
+                  "  }, (loginError, login) => {",
+                  "    if (loginError) throw loginError;",
+                  "    if (login.code !== 200) throw new Error('No se pudo iniciar sesión como volunteer: HTTP ' + login.code);",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 200', () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test('la respuesta tiene la forma de una página', () => {",
+                  "  pm.expect(page).to.have.all.keys('items', 'page', 'size', 'totalItems', 'totalPages');",
+                  "  pm.expect(page.items).to.be.an('array');",
+                  "  pm.expect(page.items.length).to.be.at.most(page.size);",
+                  "  pm.expect(page.totalPages).to.eql(Math.ceil(page.totalItems / page.size));",
+                  "});",
+                  "pm.test('solo incluye servicios terminados', () => {",
+                  "  page.items.forEach(c => pm.expect(new Date(c.end_at).getTime()).to.be.at.most(Date.now() + 60000));",
+                  "});",
+                  "pm.test('los resultados conservan el orden por inicio', () => {",
+                  "  const starts = page.items.map(c => new Date(c.start_at).getTime());",
+                  "  pm.expect(starts).to.eql([...starts].sort((a, b) => a - b));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "Given una sesión de voluntario. When pide el historial. Then solo recibe servicios terminados.",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=true&page=0&size={{pageSize}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "true"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "{{pageSize}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Escenario: una página fuera de rango devuelve una lista vacía",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: hay una sesión iniciada como chief",
+                  "const base = pm.environment.get('baseUrl');",
+                  "pm.sendRequest({ url: base + '/auth/csrf', method: 'GET' }, (error, csrf) => {",
+                  "  if (error) throw error;",
+                  "  const { token, headerName } = csrf.json();",
+                  "  pm.sendRequest({",
+                  "    url: base + '/auth/login', method: 'POST',",
+                  "    header: [{ key: 'Content-Type', value: 'application/json' }, { key: headerName, value: token }],",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('chiefEmail'), password: pm.environment.get('password') }) }",
+                  "  }, (loginError, login) => {",
+                  "    if (loginError) throw loginError;",
+                  "    if (login.code !== 200) throw new Error('No se pudo iniciar sesión como chief: HTTP ' + login.code);",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 200', () => pm.response.to.have.status(200));",
+                  "const page = pm.response.json();",
+                  "pm.test('la respuesta tiene la forma de una página', () => {",
+                  "  pm.expect(page).to.have.all.keys('items', 'page', 'size', 'totalItems', 'totalPages');",
+                  "  pm.expect(page.items).to.be.an('array');",
+                  "  pm.expect(page.items.length).to.be.at.most(page.size);",
+                  "  pm.expect(page.totalPages).to.eql(Math.ceil(page.totalItems / page.size));",
+                  "});",
+                  "pm.test('no hay elementos y el total sigue informado', () => {",
+                  "  pm.expect(page.items).to.be.empty;",
+                  "  pm.expect(page.page).to.eql(9999);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=false&page=9999&size={{pageSize}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "9999"
+                },
+                {
+                  "key": "size",
+                  "value": "{{pageSize}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Escenario: rechazar un tamaño de página mayor a 100",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: hay una sesión iniciada como chief",
+                  "const base = pm.environment.get('baseUrl');",
+                  "pm.sendRequest({ url: base + '/auth/csrf', method: 'GET' }, (error, csrf) => {",
+                  "  if (error) throw error;",
+                  "  const { token, headerName } = csrf.json();",
+                  "  pm.sendRequest({",
+                  "    url: base + '/auth/login', method: 'POST',",
+                  "    header: [{ key: 'Content-Type', value: 'application/json' }, { key: headerName, value: token }],",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('chiefEmail'), password: pm.environment.get('password') }) }",
+                  "  }, (loginError, login) => {",
+                  "    if (loginError) throw loginError;",
+                  "    if (login.code !== 200) throw new Error('No se pudo iniciar sesión como chief: HTTP ' + login.code);",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('explica el límite', () => pm.expect(pm.response.json().mensaje).to.include('100'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=false&page=0&size=101",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "101"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Escenario: rechazar una página negativa",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: hay una sesión iniciada como chief",
+                  "const base = pm.environment.get('baseUrl');",
+                  "pm.sendRequest({ url: base + '/auth/csrf', method: 'GET' }, (error, csrf) => {",
+                  "  if (error) throw error;",
+                  "  const { token, headerName } = csrf.json();",
+                  "  pm.sendRequest({",
+                  "    url: base + '/auth/login', method: 'POST',",
+                  "    header: [{ key: 'Content-Type', value: 'application/json' }, { key: headerName, value: token }],",
+                  "    body: { mode: 'raw', raw: JSON.stringify({ email: pm.environment.get('chiefEmail'), password: pm.environment.get('password') }) }",
+                  "  }, (loginError, login) => {",
+                  "    if (loginError) throw loginError;",
+                  "    if (login.code !== 200) throw new Error('No se pudo iniciar sesión como chief: HTTP ' + login.code);",
+                  "  });",
+                  "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('explica el error', () => pm.expect(pm.response.json().mensaje).to.include('página'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=false&page=-1&size={{pageSize}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "-1"
+                },
+                {
+                  "key": "size",
+                  "value": "{{pageSize}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Escenario: rechazar la consulta sin sesión",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// GIVEN: no hay sesión (requiere permitir el dominio en Cookies > Domains Allowlist)",
+                  "pm.cookies.jar().clear(pm.environment.get('host'), error => { if (error) console.log(error); });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// THEN",
+                  "pm.test('responde HTTP 401', () => pm.response.to.have.status(401));",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "description": "",
+            "url": {
+              "raw": "{{baseUrl}}/callouts?history=false&page=0&size={{pageSize}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "callouts"
+              ],
+              "query": [
+                {
+                  "key": "history",
+                  "value": "false"
+                },
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "size",
+                  "value": "{{pageSize}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

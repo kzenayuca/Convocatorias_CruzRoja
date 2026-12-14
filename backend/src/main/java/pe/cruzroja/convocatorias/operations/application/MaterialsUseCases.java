@@ -12,12 +12,12 @@ public class MaterialsUseCases extends UseCaseSupport {
     private static final String PENDING_LABEL = "Pendiente";
 
     private final MaterialRepository repository;
-    private final CalloutRepository callouts;
+    private final CalloutReadRepository callouts;
     private final CalloutWorkflow workflow;
 
     public MaterialsUseCases(
             MaterialRepository repository,
-            CalloutRepository callouts,
+            CalloutReadRepository callouts,
             CalloutWorkflow workflow,
             ExecutionContext context,
             NotificationPublisher notifications) {
@@ -52,11 +52,12 @@ public class MaterialsUseCases extends UseCaseSupport {
         return repository.list(id);
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void request(UUID id, Material r) {
         var c = workflow.locked(id);
         workflow.operationPermission(c);
         valid(
-                time(c, "end_at").isAfter(now()) && !text(c, "status").equals("CANCELADA"),
+                c.endAt().isAfter(now()) && !c.status().equals("CANCELADA"),
                 "El servicio ya terminó o se canceló.");
         repository.request(
                 id,
@@ -65,6 +66,7 @@ public class MaterialsUseCases extends UseCaseSupport {
                 r.materialId() == null ? r.name() : repository.name(r.materialId()));
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void handover(UUID id, Handover r) {
         var initial = repository.find(id, false);
         var c = workflow.locked(id(initial, "callout_id"));
@@ -79,7 +81,7 @@ public class MaterialsUseCases extends UseCaseSupport {
                 .requireHandover(r.action(), r.quantity());
         repository.handover(
                 id,
-                id(c, "id"),
+                c.id(),
                 r,
                 actor().id(),
                 now(),
@@ -97,8 +99,8 @@ public class MaterialsUseCases extends UseCaseSupport {
         var rows = list(id);
         var c = callouts.view(id);
         var lines = new ArrayList<String>();
-        lines.add("Código: " + Objects.toString(c.get("service_code"), PENDING_LABEL));
-        lines.add("Lugar: " + c.get("location") + " | Inicio: " + c.get("start_at"));
+        lines.add("Código: " + Objects.toString(c.serviceCode(), PENDING_LABEL));
+        lines.add("Lugar: " + c.location() + " | Inicio: " + c.startAt());
         lines.add("");
         for (var m : rows) {
             lines.add(m.get("quantity") + " x " + m.get("name"));
@@ -119,6 +121,6 @@ public class MaterialsUseCases extends UseCaseSupport {
         }
         if (rows.isEmpty()) lines.add("Sin materiales solicitados.");
         return new Document(
-                "materiales-" + id + ".pdf", "Solicitud de almacén - " + c.get("title"), lines);
+                "materiales-" + id + ".pdf", "Solicitud de almacén - " + c.title(), lines);
     }
 }

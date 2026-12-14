@@ -4,8 +4,9 @@ import { api, date, Row } from '../api';
 import { DataForm } from '../components';
 import { categoryLabel, formatHours, positionNames, statusLabel } from './calloutLabels';
 import { enrollmentStatusLabel } from './calloutRules';
+import type { CalloutDetail, OwnEnrollment } from './calloutTypes';
 
-type CalloutProps = Readonly<{ callout: Row }>;
+type CalloutProps = Readonly<{ callout: CalloutDetail }>;
 
 export function CalloutHero({ callout }: CalloutProps) {
   return (
@@ -27,7 +28,7 @@ export function CalloutHero({ callout }: CalloutProps) {
   );
 }
 
-function MyEnrollmentNote({ enrollment }: Readonly<{ enrollment: Row }>) {
+function MyEnrollmentNote({ enrollment }: Readonly<{ enrollment: OwnEnrollment }>) {
   return (
     <p className="participation-note">
       Tu inscripción: <b>{enrollmentStatusLabel(enrollment.status)}</b> · {positionNames[enrollment.position]}{' '}

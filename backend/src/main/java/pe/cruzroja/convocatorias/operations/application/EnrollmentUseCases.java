@@ -19,12 +19,12 @@ import pe.cruzroja.convocatorias.shared.application.UseCaseSupport;
 
 /** Coordinates admission; Callout owns capacity and Enrollment owns commitment transitions. */
 public class EnrollmentUseCases extends UseCaseSupport {
-    private final CalloutRepository callouts;
+    private final CalloutReadRepository callouts;
     private final EnrollmentRepository enrollments;
     private final CalloutWorkflow workflow;
 
     public EnrollmentUseCases(
-            CalloutRepository callouts,
+            CalloutReadRepository callouts,
             EnrollmentRepository enrollments,
             CalloutWorkflow workflow,
             ExecutionContext context,
@@ -49,10 +49,12 @@ public class EnrollmentUseCases extends UseCaseSupport {
         }
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void enroll(UUID id, EnrollmentRequest request) {
         enrollFor(id, actor().id(), request, false);
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void assign(UUID id, Assignment request) {
         require(chief(), "Solo jefatura puede inscribir directamente a otra persona.");
         valid(
@@ -68,10 +70,10 @@ public class EnrollmentUseCases extends UseCaseSupport {
                 Set.of("SOCORRISTA", "GRADUADO", "RADIOPERADOR", "PILOTO").contains(position),
                 "Puesto no válido para inscripción directa.");
         var callout = callouts.snapshot(id, false);
-        if (!CalloutStatus.parse(text(callout, "status")).isPublished()
-                || callout.get("opened_at") != null
-                || !time(callout, "start_at").isAfter(now())
-                || !time(callout, "deadline").isAfter(now())) {
+        if (!CalloutStatus.parse(callout.status()).isPublished()
+                || callout.openedAt() != null
+                || !callout.startAt().isAfter(now())
+                || !callout.deadline().isAfter(now())) {
             return List.of();
         }
         return enrollments.candidates(id).stream()
@@ -116,7 +118,7 @@ public class EnrollmentUseCases extends UseCaseSupport {
         notifyUser(
                 user,
                 "INSCRIPCION",
-                callout.get("title")
+                callout.title()
                         + ": "
                         + (assigned
                                 ? "Jefatura te inscribió directamente en "
