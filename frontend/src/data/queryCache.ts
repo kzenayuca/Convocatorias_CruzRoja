@@ -100,5 +100,16 @@ export function createQueryCache(fetcher: (path: string) => Promise<unknown>, in
     return useSyncExternalStore(subscribeToPath, read, read);
   }
 
-  return { useQuery, invalidate, clear: () => invalidate(() => true), load, snapshot };
+  /** Cambio de identidad: borra datos privados sin relanzar peticiones del usuario anterior. */
+  function reset() {
+    for (const [path, entry] of entries) {
+      entry.generation++;
+      entry.inflight = undefined;
+      entry.stale = true;
+      if (entry.listeners.size === 0) entries.delete(path);
+      else publish(entry, { data: undefined, hasData: false, error: '', fetching: false });
+    }
+  }
+
+  return { useQuery, invalidate, clear: () => invalidate(() => true), reset, load, snapshot };
 }

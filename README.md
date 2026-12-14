@@ -64,6 +64,16 @@ Usa el perfil `local-demo` con una base desechable de desarrollo.
 
 Contraseña demo: `convocatorias`.
 
+La API usa Bearer JWT, no sesiones/CSRF. El frontend mantiene el token en memoria:
+al recargar es necesario iniciar sesión nuevamente. Configuración, contrato y limitaciones
+de logout: [autenticación JWT](docs/api/AUTENTICACION_JWT.md).
+
+Swagger UI: `http://localhost:8080/swagger-ui.html`.
+Contratos por módulo y exportación OpenAPI: [guía Swagger](docs/api/SWAGGER.md).
+
+Pruebas de API: [colecciones Postman BDD por módulo](docs/api/POSTMAN.md)
+(60 escenarios, JWT y recuperación de fixtures).
+
 | Perfil | Correo |
 |---|---|
 | Voluntario | `voluntario@demo.pe` |

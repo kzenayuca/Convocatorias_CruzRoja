@@ -42,30 +42,14 @@ class WorkflowTest {
     final UUID chief = UUID.fromString("00000000-0000-0000-0000-000000000003");
 
     class Client {
-        HttpClient http =
-                HttpClient.newBuilder()
-                        .cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL))
-                        .build();
+        HttpClient http = HttpClient.newHttpClient();
+        String accessToken;
 
         HttpResponse<String> request(String path, String method, Object body) throws Exception {
             var builder =
                     HttpRequest.newBuilder(
                             URI.create("http://localhost:" + port + "/api/v1" + path));
-            if (!method.equals("GET")) {
-                var token =
-                        json.readTree(
-                                http.send(
-                                                HttpRequest.newBuilder(
-                                                                URI.create(
-                                                                        "http://localhost:"
-                                                                                + port
-                                                                                + "/api/v1/auth/csrf"))
-                                                        .GET()
-                                                        .build(),
-                                                HttpResponse.BodyHandlers.ofString())
-                                        .body());
-                builder.header(token.get("headerName").asText(), token.get("token").asText());
-            }
+            if (accessToken != null) builder.header("Authorization", "Bearer " + accessToken);
             builder.header("Content-Type", "application/json")
                     .method(
                             method,
@@ -94,7 +78,10 @@ class WorkflowTest {
         }
 
         Client login(String email) throws Exception {
-            ok("/auth/login", "POST", Map.of("email", email, "password", "convocatorias"));
+            accessToken =
+                    ok("/auth/login", "POST", Map.of("email", email, "password", "convocatorias"))
+                            .get("accessToken")
+                            .asText();
             return this;
         }
 
@@ -133,7 +120,6 @@ class WorkflowTest {
         }
 
         int photo(UUID service, byte[] bytes) throws Exception {
-            var token = ok("/auth/csrf", "GET", null);
             String boundary = "cr-test-boundary";
             var payload = new java.io.ByteArrayOutputStream();
             payload.write(
@@ -151,7 +137,7 @@ class WorkflowTest {
                                                     + "/api/v1/callouts/"
                                                     + service
                                                     + "/photo"))
-                            .header(token.get("headerName").asText(), token.get("token").asText())
+                            .header("Authorization", "Bearer " + accessToken)
                             .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                             .POST(HttpRequest.BodyPublishers.ofByteArray(payload.toByteArray()))
                             .build();
@@ -164,6 +150,7 @@ class WorkflowTest {
                             HttpRequest.newBuilder(
                                             URI.create(
                                                     "http://localhost:" + port + "/api/v1" + path))
+                                    .header("Authorization", "Bearer " + accessToken)
                                     .GET()
                                     .build(),
                             HttpResponse.BodyHandlers.ofByteArray());
@@ -179,7 +166,6 @@ class WorkflowTest {
 
         HttpResponse<String> multipart(String path, Map<String, String> fields, byte[] bytes)
                 throws Exception {
-            var token = ok("/auth/csrf", "GET", null);
             String boundary = "cr-evidence-boundary";
             var payload = new java.io.ByteArrayOutputStream();
             for (var field : fields.entrySet())
@@ -202,7 +188,7 @@ class WorkflowTest {
             return http.send(
                     HttpRequest.newBuilder(
                                     URI.create("http://localhost:" + port + "/api/v1" + path))
-                            .header(token.get("headerName").asText(), token.get("token").asText())
+                            .header("Authorization", "Bearer " + accessToken)
                             .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                             .POST(HttpRequest.BodyPublishers.ofByteArray(payload.toByteArray()))
                             .build(),
@@ -777,7 +763,7 @@ class WorkflowTest {
     }
 
     @Test
-    void csrfAndLogoutRemainRequired() throws Exception {
+    void bearerIsRequiredAndLogoutDoesNotRevokeIssuedTokens() throws Exception {
         var c = new Client().login("voluntario@demo.pe");
         var response =
                 c.http.send(
@@ -790,8 +776,10 @@ class WorkflowTest {
                                 .PUT(HttpRequest.BodyPublishers.ofString("{\"phone\":\"123\"}"))
                                 .build(),
                         HttpResponse.BodyHandlers.ofString());
-        assertEquals(403, response.statusCode());
+        assertEquals(401, response.statusCode());
         c.ok("/auth/logout", "POST", Map.of());
+        assertEquals(200, c.request("/enrollments", "GET", null).statusCode());
+        c.accessToken = null;
         assertEquals(401, c.request("/enrollments", "GET", null).statusCode());
     }
 
@@ -2969,6 +2957,7 @@ class WorkflowTest {
                                                             + "/api/v1/justifications/"
                                                             + id
                                                             + "/evidence"))
+                                    .header("Authorization", "Bearer " + client.accessToken)
                                     .GET()
                                     .build(),
                             HttpResponse.BodyHandlers.ofByteArray());

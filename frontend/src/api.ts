@@ -3,29 +3,53 @@ import { createQueryCache } from './data/queryCache';
 
 export type Row = Record<string, any>;
 export type Session = { id: string; name: string; email: string; role: string; graduated: boolean };
-let csrf: { token: string; headerName: string } | undefined;
+export type LoginResponse = { accessToken: string; tokenType: 'Bearer'; expiresIn: number; user: Session };
+// Solo memoria: no se persisten credenciales en localStorage, cookies ni URLs.
+let accessToken: string | undefined;
+
+export function clearAuthentication() {
+  accessToken = undefined;
+  queries.reset();
+}
+
+/** Punto único también para PDFs, fotos y evidencias privadas. */
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  if (!path.startsWith('/') || path.startsWith('//')) throw new Error('Ruta de API inválida.');
+  const headers = new Headers(init.headers);
+  const publicRequest = path === '/auth/login' || path === '/auth/register';
+  const sentToken = publicRequest ? undefined : accessToken;
+  if (sentToken) headers.set('Authorization', `Bearer ${sentToken}`);
+  const response = await fetch(`/api/v1${path}`, { ...init, headers, credentials: 'omit' });
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401 && !publicRequest && sentToken === accessToken) {
+      clearAuthentication();
+      globalThis.dispatchEvent(new Event('session-expired'));
+    }
+    throw new Error(data.mensaje || (response.status === 403 ? 'No tienes permiso para esta operación.' : 'No se pudo completar la operación.'));
+  }
+  return response;
+}
 
 export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
-  if (method !== 'GET') {
-    csrf ??= await fetch('/api/v1/auth/csrf').then(r => r.json());
-    headers[csrf!.headerName] = csrf!.token;
-  }
   if (body !== undefined && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
   let requestBody: BodyInit | undefined;
   if (body instanceof FormData) requestBody = body;
   else if (body !== undefined) requestBody = JSON.stringify(body);
-  const response = await fetch(`/api/v1${path}`, { method, headers, body: requestBody });
-  if (path === '/auth/login' || path === '/auth/logout') csrf = undefined;
-  if (!response.ok) {
-    const data = await response.json().catch(() => ({}));
-    if (response.status === 401 && path !== '/auth/login') { csrf = undefined; queries.clear(); globalThis.dispatchEvent(new Event('session-expired')); }
-    throw new Error(data.mensaje || (response.status === 403 ? 'No tienes permiso o tu sesión cambió. Recarga la página.' : 'No se pudo completar la operación.'));
-  }
+  const response = await apiFetch(path, { method, headers, body: requestBody });
   const text = await response.text();
+  const result = text ? JSON.parse(text) : undefined;
+  if (path === '/auth/login') {
+    const login = result as LoginResponse;
+    if (!login.accessToken || login.tokenType !== 'Bearer' || !login.user) throw new Error('Respuesta de autenticación inválida.');
+    clearAuthentication();
+    accessToken = login.accessToken;
+  }
+  if (path === '/auth/logout') clearAuthentication();
   // Cada escritura exitosa invalida solo las lecturas que afecta (ver data/invalidation.ts).
   if (method !== 'GET') queries.invalidate(affectedBy(method, path));
-  return text ? JSON.parse(text) : undefined as T;
+  return result as T;
 }
 
 /** Lecturas compartidas: una petición por ruta aunque varios componentes la usen. */

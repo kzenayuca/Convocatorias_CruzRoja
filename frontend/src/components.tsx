@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { api, Row } from './api';
+import { api, apiFetch, Row } from './api';
 
 /** Cierra solo después del éxito; los datos/error permanecen disponibles para reabrir. */
 export function saveSucceeded(origin: HTMLElement, message = 'Guardado correctamente.') {
@@ -46,16 +46,31 @@ export function ErrorNotice({ message }: { message?: string }) {
   return message ? <p className="form-error" role="alert">{message}</p> : null;
 }
 export function PdfDownload({ path, filename }: Readonly<{ path: string; filename: string }>) {
+  return <PrivateDownload path={path} filename={filename} label="Descargar PDF ↓"/>;
+}
+export function PrivateDownload({ path, filename, label }: Readonly<{ path: string; filename: string; label: string }>) {
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   return <span><button className="button secondary" disabled={busy} onClick={async () => {
     setBusy(true); setError('');
     try {
-      const response = await fetch(`/api/v1${path}`);
-      if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(data.mensaje || 'No se pudo descargar el PDF.'); }
+      const response = await apiFetch(path);
       const url = URL.createObjectURL(await response.blob()); const link = document.createElement('a');
-      link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove(); globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      link.href = url; link.download = filename; document.body.append(link); link.click(); link.remove(); globalThis.setTimeout(URL.revokeObjectURL.bind(URL, url), 1000);
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }}>{busy ? 'Preparando PDF…' : 'Descargar PDF ↓'}</button><ErrorNotice message={error}/></span>;
+  }}>{busy ? 'Preparando archivo…' : label}</button><ErrorNotice message={error}/></span>;
+}
+export function PrivateImage({ path, alt }: Readonly<{ path: string; alt: string }>) {
+  const [url, setUrl] = useState(''); const [error, setError] = useState('');
+  useEffect(() => {
+    let disposed = false; let objectUrl: string | undefined;
+    setUrl(''); setError('');
+    void apiFetch(path).then(response => response.blob()).then(blob => {
+      if (disposed) return;
+      objectUrl = URL.createObjectURL(blob); setUrl(objectUrl);
+    }).catch(e => { if (!disposed) setError((e as Error).message); });
+    return () => { disposed = true; if (objectUrl) URL.revokeObjectURL(objectUrl); };
+  }, [path]);
+  return <>{url && <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={alt}/></a>}<ErrorNotice message={error}/></>;
 }
 export function Action({ path, body = {}, children, method = 'POST' }: Readonly<{ path: string; body?: unknown; children: React.ReactNode; method?: string }>) {
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
