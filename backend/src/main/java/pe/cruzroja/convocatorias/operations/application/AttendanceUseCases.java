@@ -106,6 +106,7 @@ public class AttendanceUseCases extends UseCaseSupport {
         return records(null, calloutId);
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void mark(UUID enrollmentId, Mark request) {
         var enrollment = ownEnrollment(enrollmentId, "Solo puedes marcar tu asistencia.");
         var callout = services.locked(id(enrollment, CALLOUT_ID));
@@ -175,6 +176,7 @@ public class AttendanceUseCases extends UseCaseSupport {
                     "Registra primero tu entrada; la salida no puede repetirse.");
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void confirm(UUID attendanceId, Confirmation request) {
         var attendance = attendanceRecords.find(attendanceId, false);
         var callout = services.locked(id(attendance, CALLOUT_ID));
@@ -230,6 +232,7 @@ public class AttendanceUseCases extends UseCaseSupport {
         return anyApproved;
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void correction(UUID enrollmentId, Reason request) {
         var enrollment = ownEnrollment(enrollmentId, "Solo puedes solicitar revisión propia.");
         var callout = services.locked(id(enrollment, CALLOUT_ID));
@@ -277,6 +280,7 @@ public class AttendanceUseCases extends UseCaseSupport {
         return review;
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void rejectReview(UUID reviewId, Resolution resolution) {
         var initial = attendanceReviews.review(reviewId, false);
         var callout = services.locked(id(initial, CALLOUT_ID));

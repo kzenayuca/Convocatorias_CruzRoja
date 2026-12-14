@@ -95,6 +95,7 @@ public class AccountsUseCases extends UseCaseSupport {
         }
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public RegistrationReceipt register(Registration registration) {
         UUID volunteerId = UUID.randomUUID();
         repository.register(volunteerId, registration, passwords.encode(registration.password()));
@@ -120,10 +121,12 @@ public class AccountsUseCases extends UseCaseSupport {
         return repository.profile(actor().id());
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void phone(Phone phoneUpdate) {
         repository.phone(actor().id(), phoneUpdate.phone());
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void change(Profile proposedProfile) {
         repository.lock(actor().id());
         valid(
@@ -177,6 +180,7 @@ public class AccountsUseCases extends UseCaseSupport {
         return graduation.assess(volunteerId);
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void resolveProfile(UUID volunteerId, Decision decision) {
         require(chief(), "Solo jefatura revisa cambios de perfil.");
         var pendingChange = repository.lockChange(volunteerId);
@@ -197,6 +201,7 @@ public class AccountsUseCases extends UseCaseSupport {
                 "/profile?request=" + requestId);
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void review(UUID volunteerId, Review review) {
         require(chief(), "Solo jefatura administra cuentas.");
         var volunteer =

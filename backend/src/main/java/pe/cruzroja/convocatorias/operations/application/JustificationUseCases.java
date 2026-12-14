@@ -54,10 +54,12 @@ public class JustificationUseCases extends UseCaseSupport {
         this.graduation = graduation;
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void justify(UUID attendanceId, Reason request) {
         justify(attendanceId, request, null);
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void justify(UUID attendanceId, Reason request, byte[] evidenceImage) {
         require(!chief(), "Jefatura no está sujeta a penalizaciones ni necesita justificarse.");
         var initial = attendanceRecords.find(attendanceId, false);
@@ -129,6 +131,7 @@ public class JustificationUseCases extends UseCaseSupport {
         return rows;
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void resolve(UUID justificationId, Resolution resolution) {
         require(chief(), "Solo jefatura resuelve justificaciones.");
         var initial = justificationRecords.justification(justificationId, false);

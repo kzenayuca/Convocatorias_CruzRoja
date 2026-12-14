@@ -41,6 +41,7 @@ public class AnnualEnrollmentUseCases extends UseCaseSupport {
                 repository.list(user));
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void register(UUID user, Request r) {
         require(
                 chief() || actor().id().equals(user),

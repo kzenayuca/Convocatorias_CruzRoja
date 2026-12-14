@@ -49,10 +49,12 @@ public class EnrollmentUseCases extends UseCaseSupport {
         }
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void enroll(UUID id, EnrollmentRequest request) {
         enrollFor(id, actor().id(), request, false);
     }
 
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void assign(UUID id, Assignment request) {
         require(chief(), "Solo jefatura puede inscribir directamente a otra persona.");
         valid(

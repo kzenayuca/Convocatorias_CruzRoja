@@ -1,7 +1,9 @@
 package pe.cruzroja.convocatorias.bootstrap;
 
+import java.lang.reflect.Method;
 import java.time.*;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.context.annotation.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.interceptor.*;
@@ -47,7 +49,7 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new EnrollmentUseCases(r, e, w, c, n), tx, "enroll", "assign");
+        return transactional(new EnrollmentUseCases(r, e, w, c, n), tx);
     }
 
     @Bean
@@ -94,12 +96,7 @@ public class UseCaseConfiguration {
             NotificationPublisher n,
             PlatformTransactionManager tx) {
         return transactional(
-                new ReplacementUseCases(j, d, e, w, l, i, new UseCaseEnvironment(c, n)),
-                tx,
-                "submit",
-                "resolve",
-                "detail",
-                "candidates");
+                new ReplacementUseCases(j, d, e, w, l, i, new UseCaseEnvironment(c, n)), tx);
     }
 
     @Bean
@@ -110,7 +107,7 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new ServiceMaintenance(r, w, l, c, n), tx, "runMaintenance");
+        return transactional(new ServiceMaintenance(r, w, l, c, n), tx);
     }
 
     @Bean
@@ -145,18 +142,7 @@ public class UseCaseConfiguration {
                         new ServicesUseCases.Collaborators(
                                 registration, responsibleManagement, presentation, documents),
                         new UseCaseEnvironment(c, n)),
-                tx,
-                "create",
-                "edit",
-                "status",
-                "enroll",
-                "assign",
-                "cancellation",
-                "review",
-                "operation",
-                "photo",
-                "responsible",
-                "changeResponsible");
+                tx);
     }
 
     record ServiceRepositories(
@@ -241,11 +227,7 @@ public class UseCaseConfiguration {
                         l,
                         graduation,
                         new UseCaseEnvironment(c, n)),
-                tx,
-                "mark",
-                "confirm",
-                "correction",
-                "rejectReview");
+                tx);
     }
 
     @Bean
@@ -268,9 +250,7 @@ public class UseCaseConfiguration {
                         images,
                         graduation,
                         new UseCaseEnvironment(c, n)),
-                tx,
-                "justify",
-                "resolve");
+                tx);
     }
 
     @Bean
@@ -298,8 +278,7 @@ public class UseCaseConfiguration {
         return transactional(
                 new MonthlyClosureUseCases(
                         balances, reports, directory, m, l, new UseCaseEnvironment(c, n)),
-                tx,
-                "approve");
+                tx);
     }
 
     @Bean
@@ -310,8 +289,7 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(
-                new MaterialsUseCases(r, callouts, w, c, n), tx, "request", "handover");
+        return transactional(new MaterialsUseCases(r, callouts, w, c, n), tx);
     }
 
     @Bean
@@ -325,13 +303,7 @@ public class UseCaseConfiguration {
             NotificationPublisher n,
             PlatformTransactionManager tx) {
         return transactional(
-                new AccountsUseCases(r, p, participation, graduation, cycles, c, n),
-                tx,
-                "register",
-                "phone",
-                "change",
-                "resolveProfile",
-                "review");
+                new AccountsUseCases(r, p, participation, graduation, cycles, c, n), tx);
     }
 
     @Bean
@@ -341,7 +313,7 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new AnnualEnrollmentUseCases(r, v, c, n), tx, "register");
+        return transactional(new AnnualEnrollmentUseCases(r, v, c, n), tx);
     }
 
     @Bean
@@ -350,7 +322,7 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new AdministrationUseCases(r, c, n), tx, "update");
+        return transactional(new AdministrationUseCases(r, c, n), tx);
     }
 
     @Bean
@@ -359,22 +331,25 @@ public class UseCaseConfiguration {
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
-        return transactional(new NoticesUseCases(r, c, n), tx, "publish", "read");
+        return transactional(new NoticesUseCases(r, c, n), tx);
     }
 
-    private static <T> T transactional(
-            T target, PlatformTransactionManager manager, String... writes) {
-        var source = new NameMatchTransactionAttributeSource();
-        var attribute = new RuleBasedTransactionAttribute();
-        for (String method : writes) source.addTransactionalMethod(method, attribute);
+    private static <T> T transactional(T target, PlatformTransactionManager manager) {
         var interceptor = new TransactionInterceptor();
         interceptor.setTransactionManager(manager);
-        interceptor.setTransactionAttributeSource(source);
+        interceptor.setTransactionAttributeSource(UseCaseConfiguration::transactionAttribute);
         var proxy = new ProxyFactory(target);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(interceptor);
         @SuppressWarnings("unchecked")
         T result = (T) proxy.getProxy();
         return result;
+    }
+
+    private static TransactionAttribute transactionAttribute(Method method, Class<?> targetClass) {
+        var implementationMethod = AopUtils.getMostSpecificMethod(method, targetClass);
+        return implementationMethod.isAnnotationPresent(WriteTransaction.class)
+                ? new RuleBasedTransactionAttribute()
+                : null;
     }
 }
