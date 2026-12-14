@@ -2247,65 +2247,124 @@ class WorkflowTest {
                         volunteer));
     }
 
-    @Test
-    void responsibilityChangesAreExplicitAuditedAndKeepTheOldVolunteerEnrolled() throws Exception {
+    private static final UUID LUIS = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final String NO_CONTACT = "Consultar a jefatura";
+
+    private UUID openServiceForThree() {
         var start = freeSlot();
         var id = service(start, start.plusHours(3));
         db.update("UPDATE callouts SET total_volunteers=3 WHERE id=?", id);
-        UUID luis = UUID.fromString("00000000-0000-0000-0000-000000000002");
+        return id;
+    }
+
+    private UUID serviceWithTwoRescuers() throws Exception {
+        var id = openServiceForThree();
+        var admin = new Client().login("jefatura@demo.pe");
+        admin.assign(id, maria, "SOCORRISTA");
+        admin.assign(id, LUIS, "SOCORRISTA");
+        return id;
+    }
+
+    private void designateMaria(UUID id) throws Exception {
+        new Client()
+                .login("jefatura@demo.pe")
+                .ok("/callouts/" + id + "/responsible", "PUT", Map.of("userId", maria));
+    }
+
+    private static Map<String, Object> change(UUID expected, UUID next, String reason) {
+        var body = new HashMap<String, Object>();
+        body.put("expectedResponsibleId", expected);
+        body.put("userId", next);
+        body.put("reason", reason);
+        return body;
+    }
+
+    private int changeResponsible(UUID id, UUID expected, UUID next, String reason)
+            throws Exception {
+        return new Client()
+                .login("jefatura@demo.pe")
+                .request(
+                        "/callouts/" + id + "/responsible/change",
+                        "POST",
+                        change(expected, next, reason))
+                .statusCode();
+    }
+
+    private void changeResponsibleOk(UUID id, UUID expected, UUID next, String reason)
+            throws Exception {
+        new Client()
+                .login("jefatura@demo.pe")
+                .ok(
+                        "/callouts/" + id + "/responsible/change",
+                        "POST",
+                        change(expected, next, reason));
+    }
+
+    private String contactSeenBy(Client viewer, UUID id) throws Exception {
+        return viewer.ok("/callouts/" + id, "GET", null).get("contact").asText();
+    }
+
+    private boolean canOperate(Client viewer, UUID id) throws Exception {
+        return viewer.ok("/callouts/" + id, "GET", null).get("can_operate").asBoolean();
+    }
+
+    @Test
+    void responsibleMustBeEnrolledAndExplicitlyDesignated() throws Exception {
+        var id = openServiceForThree();
         var admin = new Client().login("jefatura@demo.pe");
         var mariaClient = new Client().login("maria@demo.pe");
-        var outsider = new Client().login("lucia@demo.pe");
-        var participant = new Client().login("voluntario@demo.pe");
+
         assertEquals(
                 400,
                 admin.request("/callouts/" + id + "/responsible", "PUT", Map.of("userId", maria))
                         .statusCode());
         admin.assign(id, maria, "SOCORRISTA");
-        admin.assign(id, luis, "SOCORRISTA");
-        assertFalse(mariaClient.ok("/callouts/" + id, "GET", null).get("can_operate").asBoolean());
-        admin.ok("/callouts/" + id + "/responsible", "PUT", Map.of("userId", maria));
-        assertEquals(
-                "Consultar a jefatura",
-                outsider.ok("/callouts/" + id, "GET", null).get("contact").asText());
-        assertEquals(
-                "Consultar a jefatura",
-                participant.ok("/callouts/" + id, "GET", null).get("contact").asText());
+        assertFalse(canOperate(mariaClient, id));
+        designateMaria(id);
+    }
+
+    @Test
+    void responsiblePhoneIsVisibleOnlyAfterEnrolling() throws Exception {
+        var id = serviceWithTwoRescuers();
+        designateMaria(id);
+        var outsider = new Client().login("lucia@demo.pe");
+        var participant = new Client().login("voluntario@demo.pe");
+
+        assertEquals(NO_CONTACT, contactSeenBy(outsider, id));
+        assertEquals(NO_CONTACT, contactSeenBy(participant, id));
         participant.enroll(id, "SOCORRISTA");
         String phone =
                 db.queryForObject(
                         "SELECT phone FROM volunteer_profiles WHERE user_id=?",
                         String.class,
                         maria);
-        assertEquals(phone, participant.ok("/callouts/" + id, "GET", null).get("contact").asText());
+        assertEquals(phone, contactSeenBy(participant, id));
+    }
+
+    @Test
+    void responsibleChangeRequiresTheExplicitFlowAndAReason() throws Exception {
+        var id = serviceWithTwoRescuers();
+        designateMaria(id);
+        var admin = new Client().login("jefatura@demo.pe");
+
         assertEquals(
                 400,
-                admin.request("/callouts/" + id + "/responsible", "PUT", Map.of("userId", luis))
+                admin.request("/callouts/" + id + "/responsible", "PUT", Map.of("userId", LUIS))
                         .statusCode());
-        assertEquals(
-                400,
-                admin.request(
-                                "/callouts/" + id + "/responsible/change",
-                                "POST",
-                                Map.of(
-                                        "expectedResponsibleId",
-                                        maria,
-                                        "userId",
-                                        luis,
-                                        "reason",
-                                        ""))
-                        .statusCode());
-        admin.ok(
-                "/callouts/" + id + "/responsible/change",
-                "POST",
-                Map.of(
-                        "expectedResponsibleId",
-                        maria,
-                        "userId",
-                        luis,
-                        "reason",
-                        "Cambio de coordinador verificado"));
-        assertFalse(mariaClient.ok("/callouts/" + id, "GET", null).get("can_operate").asBoolean());
+        assertEquals(400, changeResponsible(id, maria, LUIS, ""));
+    }
+
+    @Test
+    void responsibleChangeIsAuditedAndKeepsThePreviousVolunteerEnrolled() throws Exception {
+        var id = serviceWithTwoRescuers();
+        designateMaria(id);
+        new Client().login("voluntario@demo.pe").enroll(id, "SOCORRISTA");
+        var admin = new Client().login("jefatura@demo.pe");
+        var mariaClient = new Client().login("maria@demo.pe");
+
+        changeResponsibleOk(id, maria, LUIS, "Cambio de coordinador verificado");
+
+        assertFalse(canOperate(mariaClient, id));
         assertEquals(
                 "SOCORRISTA",
                 db.queryForObject(
@@ -2320,27 +2379,20 @@ class WorkflowTest {
                         Integer.class,
                         id));
         assertEquals(2, admin.ok("/callouts/" + id + "/responsible/history", "GET", null).size());
-        assertEquals(
-                400,
-                admin.request(
-                                "/callouts/" + id + "/responsible/change",
-                                "POST",
-                                Map.of(
-                                        "expectedResponsibleId",
-                                        maria,
-                                        "userId",
-                                        luis,
-                                        "reason",
-                                        "Pantalla obsoleta"))
-                        .statusCode());
-        var clear = new HashMap<String, Object>();
-        clear.put("expectedResponsibleId", luis);
-        clear.put("userId", null);
-        clear.put("reason", "Sin encargado designado");
-        admin.ok("/callouts/" + id + "/responsible/change", "POST", clear);
-        assertEquals(
-                "Consultar a jefatura",
-                participant.ok("/callouts/" + id, "GET", null).get("contact").asText());
+        assertEquals(400, changeResponsible(id, maria, LUIS, "Pantalla obsoleta"));
+    }
+
+    @Test
+    void clearingTheResponsibleHidesTheContact() throws Exception {
+        var id = serviceWithTwoRescuers();
+        designateMaria(id);
+        var participant = new Client().login("voluntario@demo.pe");
+        participant.enroll(id, "SOCORRISTA");
+        changeResponsibleOk(id, maria, LUIS, "Cambio de coordinador verificado");
+
+        changeResponsibleOk(id, LUIS, null, "Sin encargado designado");
+
+        assertEquals(NO_CONTACT, contactSeenBy(participant, id));
     }
 
     @Test
