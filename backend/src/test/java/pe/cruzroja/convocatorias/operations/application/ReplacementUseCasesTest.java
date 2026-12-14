@@ -80,7 +80,7 @@ class ReplacementUseCasesTest {
 
         when(enrollments.find(enrollmentId, false)).thenReturn(enrollment);
         when(enrollments.find(enrollmentId, true)).thenReturn(enrollment);
-        when(workflow.locked(calloutId)).thenReturn(callout);
+        when(workflow.locked(calloutId)).thenAnswer(invocation -> CalloutFixture.from(callout));
         when(userDirectory.chiefs()).thenReturn(List.of(chief));
         when(justificationRecords.justification(any(UUID.class), eq(false))).thenReturn(request);
         when(justificationRecords.justification(any(UUID.class), eq(true))).thenReturn(request);

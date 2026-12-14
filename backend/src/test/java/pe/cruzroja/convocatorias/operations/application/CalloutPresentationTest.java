@@ -16,7 +16,7 @@ class CalloutPresentationTest {
     private final UUID user = UUID.randomUUID();
     private final UUID calloutId = UUID.randomUUID();
     private final UUID responsible = UUID.randomUUID();
-    private final CalloutRepository repository = mock(CalloutRepository.class);
+    private final CalloutReadRepository repository = mock(CalloutReadRepository.class);
     private final EnrollmentRepository enrollments = mock(EnrollmentRepository.class);
     private final CalloutWorkflow workflow = mock(CalloutWorkflow.class);
     private final ExecutionContext context = mock(ExecutionContext.class);
@@ -41,17 +41,19 @@ class CalloutPresentationTest {
         var callout = callout(status);
         if (opened) callout.put("opened_at", LocalDateTime.of(2030, 1, 1, 8, 0));
         if (closed) callout.put("closed_at", LocalDateTime.of(2030, 1, 1, 9, 0));
-        assertSame(callout, presentation.present(callout));
-        assertEquals(expected, callout.get("execution"));
-        assertNull(callout.get("my_enrollment"));
-        assertEquals("Consultar a jefatura", callout.get("contact"));
+        var snapshot = CalloutFixture.from(callout);
+        var result = presentation.present(snapshot);
+        assertSame(snapshot, result.callout());
+        assertEquals(expected, result.execution());
+        assertNull(result.myEnrollment());
+        assertEquals("Consultar a jefatura", result.contact());
     }
 
     @Test
     void unconfirmedVolunteerCannotReadResponsiblePhone() {
         var callout = callout("ABIERTA");
         callout.put("responsible_id", responsible);
-        presentation.present(callout);
+        presentation.present(CalloutFixture.from(callout));
         verify(repository, never()).responsiblePhone(any(), any());
     }
 
@@ -64,17 +66,19 @@ class CalloutPresentationTest {
                         "id", user, "status", "CONFIRMADA", "position", "SOCORRISTA");
         when(enrollments.byUser(calloutId, user, false)).thenReturn(List.of(enrollment));
         when(repository.responsiblePhone(calloutId, responsible)).thenReturn("900000001");
-        presentation.present(callout);
-        assertEquals("900000001", callout.get("contact"));
-        assertEquals(enrollment, callout.get("my_enrollment"));
+        var result = presentation.present(CalloutFixture.from(callout));
+        assertEquals("900000001", result.contact());
+        assertEquals(
+                new CalloutDetails.OwnEnrollment(user, "CONFIRMADA", "SOCORRISTA"),
+                result.myEnrollment());
     }
 
     @Test
     void eligiblePositionsExcludeResponsibleTrainingAndUnneededGraduate() {
-        var callout = callout("ABIERTA");
+        var callout = CalloutFixture.from(callout("ABIERTA"));
         when(workflow.qualified(callout, user, "SOCORRISTA")).thenReturn(true);
-        presentation.present(callout);
-        assertEquals(List.of("SOCORRISTA"), callout.get("eligible_positions"));
+        var result = presentation.present(callout);
+        assertEquals(List.of("SOCORRISTA"), result.eligiblePositions());
         verify(workflow, never()).qualified(callout, user, "RESPONSABLE");
         verify(workflow, never()).qualified(callout, user, "FORMACION");
         verify(workflow, never()).qualified(callout, user, "GRADUADO");

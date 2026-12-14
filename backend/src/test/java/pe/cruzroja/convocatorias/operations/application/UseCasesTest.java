@@ -186,7 +186,7 @@ class UseCasesTest {
                         "PENDIENTE");
         when(justifications.justification(justification, false)).thenReturn(j);
         when(justifications.justification(justification, true)).thenReturn(j);
-        var c = Map.<String, Object>of("id", callout, "start_at", start);
+        var c = CalloutFixture.from(Map.of("id", callout, "start_at", start));
         when(workflow.locked(callout)).thenReturn(c);
         when(ledger.closed(c)).thenReturn(true);
         var attendance =
@@ -266,7 +266,7 @@ class UseCasesTest {
         calloutData.put("created_by", chief);
         calloutData.put("responsible_id", chief);
 
-        workflow.cancel(calloutData, "Cambio de fecha");
+        workflow.cancel(CalloutFixture.from(calloutData), "Cambio de fecha");
 
         verify(repository).cancel(callout, "Cambio de fecha");
         verify(notices)

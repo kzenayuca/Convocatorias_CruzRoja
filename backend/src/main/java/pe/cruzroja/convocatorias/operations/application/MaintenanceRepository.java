@@ -4,7 +4,7 @@ import java.time.*;
 import java.util.*;
 
 public interface MaintenanceRepository {
-    List<Map<String, Object>> lockDue(LocalDateTime at);
+    List<CalloutView> lockDue(LocalDateTime at);
 
     List<Map<String, Object>> pendingEnrollments(UUID callout);
 

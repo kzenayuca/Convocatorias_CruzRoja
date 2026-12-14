@@ -8,6 +8,16 @@ import java.util.Map;
 
 /** Se consulta después de bloquear la convocatoria. Aprobar bloquea primero todas las del mes. */
 public class MonthlyLedger {
+    public boolean closed(CalloutView callout) {
+        return repository.closed(YearMonth.from(callout.startAt()));
+    }
+
+    public void ensureOpen(CalloutView callout) {
+        valid(
+                !closed(callout),
+                "El mes ya fue aprobado y no admite cambios de asistencia. Las justificaciones se registran como ajustes auditados.");
+    }
+
     private final MonthlyReportClosureRepository repository;
 
     public MonthlyLedger(MonthlyReportClosureRepository repository) {

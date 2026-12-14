@@ -16,9 +16,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     private static final String STATUS = "status";
     private static final String CANCELADA = "CANCELADA";
     private static final String END_AT = "end_at";
-    private static final String RESPONSIBLE_ID = "responsible_id";
     private static final String POLICY_VERSION = "policy_version";
-    private static final String TITLE = "title";
     private static final String PENDIENTE = "PENDIENTE";
     private static final String REVISION = "REVISION";
     private static final String JEFATURA = "JEFATURA";
@@ -39,7 +37,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     private final MonthlyReportRepository monthlyReports;
     private final AttendanceDirectoryRepository userDirectory;
     private final EnrollmentRepository enrollments;
-    private final CalloutRepository callouts;
+    private final CalloutReadRepository callouts;
     private final CalloutWorkflow services;
     private final ServiceMaintenance maintenance;
     private final MonthlyLedger ledger;
@@ -54,7 +52,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
             MonthlyReportRepository monthlyReports,
             AttendanceDirectoryRepository userDirectory,
             EnrollmentRepository enrollments,
-            CalloutRepository callouts) {}
+            CalloutReadRepository callouts) {}
 
     public AttendanceUseCases(
             Repositories repositories,
@@ -142,7 +140,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         ensureServiceInProgress(callout);
         ensureWithinMarkingWindow(callout);
         attendanceRecords.prepareMark(
-                enrollmentId, actor().id(), id(callout, "id"), reviewerOf(callout));
+                enrollmentId, actor().id(), callout.id(), reviewerOf(callout));
         var attendance = attendanceRecords.byEnrollment(enrollmentId);
         validateMarkAction(request.action(), callout, attendance);
         attendanceRecords.mark(id(attendance, "id"), request.action(), now());
@@ -150,7 +148,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
             notifyReviewers(
                     callout,
                     "Marcas de " + userDirectory.userName(actor().id()) + " listas para validar.",
-                    "/callouts/" + callout.get("id") + "?attendance=" + attendance.get("id"));
+                    "/callouts/" + callout.id() + "?attendance=" + attendance.get("id"));
     }
 
     private Map<String, Object> ownEnrollment(UUID enrollmentId, String deniedMessage) {
@@ -160,38 +158,37 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     }
 
     private static void ensureConfirmedService(
-            Map<String, Object> enrollment, Map<String, Object> callout, String message) {
+            Map<String, Object> enrollment, CalloutView callout, String message) {
         valid(
-                text(enrollment, STATUS).equals("CONFIRMADA")
-                        && text(callout, "kind").equals("SERVICIO"),
+                text(enrollment, STATUS).equals("CONFIRMADA") && callout.kind().equals("SERVICIO"),
                 message);
     }
 
-    private static void ensureServiceInProgress(Map<String, Object> callout) {
+    private static void ensureServiceInProgress(CalloutView callout) {
         valid(
-                callout.get("opened_at") != null
-                        && callout.get("closed_at") == null
-                        && !text(callout, STATUS).equals(CANCELADA),
+                callout.openedAt() != null
+                        && callout.closedAt() == null
+                        && !callout.status().equals(CANCELADA),
                 "El encargado debe abrir el servicio y aún no cerrarlo.");
     }
 
-    private void ensureWithinMarkingWindow(Map<String, Object> callout) {
+    private void ensureWithinMarkingWindow(CalloutView callout) {
         valid(
-                !now().isBefore(time(callout, START_AT).minusHours(1))
-                        && !now().isAfter(time(callout, END_AT).plusHours(1)),
+                !now().isBefore(callout.startAt().minusHours(1))
+                        && !now().isAfter(callout.endAt().plusHours(1)),
                 "Marcación fuera de la ventana del servicio. Solicita revisión.");
     }
 
     /** Quien valida la asistencia: el responsable del servicio o, si no hay, el propio actor. */
-    private UUID reviewerOf(Map<String, Object> callout) {
-        return callout.get(RESPONSIBLE_ID) == null ? actor().id() : id(callout, RESPONSIBLE_ID);
+    private UUID reviewerOf(CalloutView callout) {
+        return callout.responsibleId() == null ? actor().id() : callout.responsibleId();
     }
 
     private void validateMarkAction(
-            String action, Map<String, Object> callout, Map<String, Object> attendance) {
+            String action, CalloutView callout, Map<String, Object> attendance) {
         if (action.equals("ENTRADA")) {
             valid(
-                    now().isBefore(time(callout, END_AT)),
+                    now().isBefore(callout.endAt()),
                     "El servicio terminó; solicita revisión si faltó registrar tu entrada.");
             valid(attendance.get(CHECK_IN) == null, "Ya registraste tu entrada.");
         } else
@@ -210,15 +207,12 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         var model =
                 new Attendance(
                         attendanceId,
-                        new ServiceWindow(
-                                time(callout, START_AT),
-                                time(callout, END_AT),
-                                time(callout, "deadline")),
+                        new ServiceWindow(callout.startAt(), callout.endAt(), callout.deadline()),
                         text(attendance, STATUS),
                         time(attendance, CHECK_IN),
                         ((Number) attendance.get(POLICY_VERSION)).intValue(),
                         false,
-                        CANCELADA.equals(callout.get(STATUS)));
+                        CANCELADA.equals(callout.status()));
         double hours =
                 model.confirm(
                         request.checkIn(), request.checkOut(), request.hours(), chief(), now());
@@ -236,7 +230,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
             notifyUser(
                     volunteer,
                     "ASISTENCIA",
-                    "Asistencia confirmada: " + hours + " h. " + callout.get(TITLE),
+                    "Asistencia confirmada: " + hours + " h. " + callout.title(),
                     "/services?attendance=" + attendanceId);
         graduationAlert(volunteer);
     }
@@ -266,13 +260,9 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         var callout = services.locked(id(enrollment, CALLOUT_ID));
         ledger.ensureOpen(callout);
         ensureConfirmedService(enrollment, callout, "No corresponde revisión de asistencia.");
-        valid(!time(callout, START_AT).isAfter(now()), "El servicio aún no comenzó.");
+        valid(!callout.startAt().isAfter(now()), "El servicio aún no comenzó.");
         attendanceRecords.correction(
-                enrollmentId,
-                actor().id(),
-                id(callout, "id"),
-                reviewerOf(callout),
-                request.reason());
+                enrollmentId, actor().id(), callout.id(), reviewerOf(callout), request.reason());
         UUID attendanceId = id(attendanceRecords.byEnrollment(enrollmentId), "id");
         ensureNoPendingReview(attendanceId);
         UUID reviewId = UUID.randomUUID();
@@ -282,8 +272,8 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                 callout,
                 userDirectory.userName(actor().id())
                         + " solicita revisión de asistencia en "
-                        + callout.get(TITLE),
-                "/callouts/" + callout.get("id") + "?attendance=" + attendanceId);
+                        + callout.title(),
+                "/callouts/" + callout.id() + "?attendance=" + attendanceId);
         notifyUser(
                 actor().id(),
                 REVISION,
@@ -298,9 +288,9 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                 "Ya hay una solicitud de revisión pendiente para esta asistencia.");
     }
 
-    private void notifyReviewers(Map<String, Object> callout, String message, String link) {
+    private void notifyReviewers(CalloutView callout, String message, String link) {
         var recipients = new LinkedHashSet<>(userDirectory.chiefs());
-        if (callout.get(RESPONSIBLE_ID) != null) recipients.add(id(callout, RESPONSIBLE_ID));
+        if (callout.responsibleId() != null) recipients.add(callout.responsibleId());
         for (var recipient : recipients)
             if (!recipient.equals(actor().id())) notifyUser(recipient, REVISION, message, link);
     }
@@ -342,15 +332,13 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         require(
                 actor().id().equals(attendance.get(VOLUNTEER_ID)),
                 "Solo puedes justificar tu asistencia.");
-        valid(
-                !time(callout, END_AT).isAfter(now()),
-                "Presenta la justificación después del servicio.");
+        valid(!callout.endAt().isAfter(now()), "Presenta la justificación después del servicio.");
         ensurePenalized(attendance, callout);
         valid(
-                ServiceRules.canJustify(time(callout, END_AT), now()),
+                ServiceRules.canJustify(callout.endAt(), now()),
                 "El plazo para justificar ausencias o tardanzas vence 72 horas después de terminado el servicio.");
         valid(
-                !CANCELADA.equals(callout.get(STATUS)),
+                !CANCELADA.equals(callout.status()),
                 "Un servicio cancelado no genera penalizaciones.");
         var evidence = EvidenceFile.inspect(evidenceImage, images);
         UUID justificationId = UUID.randomUUID();
@@ -367,21 +355,20 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
     }
 
     /** Solo se justifica una inasistencia o una tardanza que realmente descuenta horas. */
-    private static void ensurePenalized(
-            Map<String, Object> attendance, Map<String, Object> callout) {
+    private static void ensurePenalized(Map<String, Object> attendance, CalloutView callout) {
         valid(
                 text(attendance, STATUS).equals("AUSENTE")
                         || ((Number) attendance.get(POLICY_VERSION)).intValue() >= 2
                                 && ServiceRules.tardyDeduction(
-                                                time(callout, START_AT),
-                                                time(callout, END_AT),
+                                                callout.startAt(),
+                                                callout.endAt(),
                                                 time(attendance, CHECK_IN),
                                                 false)
                                         > 0,
                 "No hay inasistencia ni tardanza penalizable. Para otros errores solicita revisión.");
     }
 
-    private void notifyChiefsOfJustification(UUID justificationId, Map<String, Object> callout) {
+    private void notifyChiefsOfJustification(UUID justificationId, CalloutView callout) {
         var justification = justificationRecords.justification(justificationId, false);
         for (var chiefId : userDirectory.chiefs())
             notifyUser(
@@ -393,7 +380,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
                             + " presentó una justificación de "
                             + justification.get("kind")
                             + " en "
-                            + callout.get(TITLE),
+                            + callout.title(),
                     "/justifications?request=" + justificationId);
     }
 
@@ -432,8 +419,7 @@ public class AttendanceUseCases extends UseCaseSupport implements GraduationElig
         justificationRecords.decision(decision);
         UUID volunteer = id(justification, VOLUNTEER_ID);
         if (ledger.closed(callout) && decision.deductionDelta() != 0)
-            justificationRecords.adjustment(
-                    YearMonth.from(time(callout, START_AT)), volunteer, decision);
+            justificationRecords.adjustment(YearMonth.from(callout.startAt()), volunteer, decision);
         notifyUser(
                 volunteer,
                 "JUSTIFICACION",

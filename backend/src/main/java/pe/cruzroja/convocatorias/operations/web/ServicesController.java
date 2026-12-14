@@ -70,14 +70,13 @@ public class ServicesController {
     }
 
     @GetMapping("/callouts")
-    public List<Map<String, Object>> callouts(
-            @RequestParam(defaultValue = "false") boolean history) {
-        return useCases.callouts(history);
+    public List<CalloutResponse> callouts(@RequestParam(defaultValue = "false") boolean history) {
+        return useCases.callouts(history).stream().map(CalloutResponse::from).toList();
     }
 
     @GetMapping("/callouts/{id}")
-    public Map<String, Object> detail(@PathVariable UUID id) {
-        return useCases.detail(id);
+    public CalloutResponse detail(@PathVariable UUID id) {
+        return CalloutResponse.from(useCases.detail(id));
     }
 
     @PostMapping("/callouts")
@@ -159,8 +158,8 @@ public class ServicesController {
     }
 
     @GetMapping("/schedule")
-    public List<Map<String, Object>> schedule(@RequestParam LocalDate date) {
-        return useCases.schedule(date);
+    public List<CalloutResponse> schedule(@RequestParam LocalDate date) {
+        return useCases.schedule(date).stream().map(CalloutResponse::from).toList();
     }
 
     @GetMapping("/schedule/pdf")

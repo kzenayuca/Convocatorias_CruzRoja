@@ -48,7 +48,7 @@ class JpaPersistenceTest {
         UUID id = draft();
 
         assertNotNull(entities.find(CalloutEntity.class, id));
-        assertEquals("BORRADOR", callouts.snapshot(id, false).get("status"));
+        assertEquals("BORRADOR", callouts.snapshot(id, false).status());
         callouts.status(id, CalloutStatus.ABIERTA);
         assertEquals(
                 "ABIERTA",

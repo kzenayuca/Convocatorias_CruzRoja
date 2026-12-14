@@ -10,13 +10,14 @@ import pe.cruzroja.convocatorias.shared.application.*;
 
 public class ServicesUseCases extends UseCaseSupport {
     private static final String REASON_LABEL = "Motivo";
-    private static final String END_AT = "end_at";
     private static final String STATUS = "status";
-    private static final String START_AT = "start_at";
     private static final String VOLUNTEER_ID = "volunteer_id";
-    private static final String SERVICE_CODE = "service_code";
 
-    private final CalloutRepository repository;
+    private final CalloutReadRepository repository;
+    private final CalloutCommandRepository commands;
+    private final CalloutEligibilityRepository eligibility;
+    private final ServiceCodeRepository codes;
+    private final CalloutPhotoRepository photos;
     private final EnrollmentRepository enrollments;
     private final CalloutWorkflow workflow;
     private final ImageInspector images;
@@ -33,7 +34,7 @@ public class ServicesUseCases extends UseCaseSupport {
             ImageInspector images,
             UseCaseEnvironment environment) {
         this(
-                repository,
+                new Ports(repository, repository, repository, repository, repository),
                 enrollments,
                 workflow,
                 images,
@@ -47,15 +48,26 @@ public class ServicesUseCases extends UseCaseSupport {
             CalloutPresentation presentation,
             CalloutDocuments documents) {}
 
+    public record Ports(
+            CalloutReadRepository reads,
+            CalloutCommandRepository commands,
+            CalloutEligibilityRepository eligibility,
+            ServiceCodeRepository codes,
+            CalloutPhotoRepository photos) {}
+
     public ServicesUseCases(
-            CalloutRepository repository,
+            Ports ports,
             EnrollmentRepository enrollments,
             CalloutWorkflow workflow,
             ImageInspector images,
             Collaborators collaborators,
             UseCaseEnvironment environment) {
         super(environment.context(), environment.notifications());
-        this.repository = repository;
+        this.repository = ports.reads();
+        this.commands = ports.commands();
+        this.eligibility = ports.eligibility();
+        this.codes = ports.codes();
+        this.photos = ports.photos();
         this.enrollments = enrollments;
         this.workflow = workflow;
         this.images = images;
@@ -144,29 +156,29 @@ public class ServicesUseCases extends UseCaseSupport {
         }
     }
 
-    public List<Map<String, Object>> callouts(boolean history) {
+    public List<CalloutDetails> callouts(boolean history) {
         return repository.views().stream()
                 .filter(
                         c -> {
-                            if (history != !time(c, END_AT).isAfter(now())) return false;
+                            if (history != !c.endAt().isAfter(now())) return false;
                             if (workflow.canEdit(c)) return true;
-                            if (history) return repository.attended(id(c, "id"), actor().id());
-                            return CalloutStatus.parse(text(c, STATUS)).isPublished()
+                            if (history) return repository.attended(c.id(), actor().id());
+                            return CalloutStatus.parse(c.status()).isPublished()
                                     && workflow.compatible(c, actor().id());
                         })
                 .map(presentation::present)
                 .toList();
     }
 
-    public Map<String, Object> detail(UUID id) {
+    public CalloutDetails detail(UUID id) {
         var c = repository.view(id);
         boolean own = !enrollments.byUser(id, actor().id(), false).isEmpty();
         require(
                 workflow.canEdit(c)
                         || own
-                        || (!time(c, END_AT).isAfter(now())
+                        || (!c.endAt().isAfter(now())
                                 ? repository.attended(id, actor().id())
-                                : CalloutStatus.parse(text(c, STATUS)).isPublished()
+                                : CalloutStatus.parse(c.status()).isPublished()
                                         && workflow.compatible(c, actor().id())),
                 "No tienes acceso a esta convocatoria.");
         return presentation.present(c);
@@ -182,10 +194,8 @@ public class ServicesUseCases extends UseCaseSupport {
         do {
             generated =
                     new ServiceCode(
-                            category,
-                            created,
-                            repository.nextCodeSequence(category, created.getYear()));
-        } while (repository.codeReserved(generated.value()));
+                            category, created, codes.nextCodeSequence(category, created.getYear()));
+        } while (codes.codeReserved(generated.value()));
         return generated;
     }
 
@@ -194,9 +204,9 @@ public class ServicesUseCases extends UseCaseSupport {
         r.window().validatePlanning(now());
         UUID id = UUID.randomUUID();
         var generated = reserveCode(r.category());
-        repository.create(id, r, actor().id(), generated.value());
-        repository.generatedCode(id, generated);
-        repository.recordCode(id, generated.value(), r.serviceType(), actor().id());
+        commands.create(id, r, actor().id(), generated.value());
+        codes.generatedCode(id, generated);
+        codes.recordCode(id, generated.value(), r.serviceType(), actor().id());
         return Map.of("id", id);
     }
 
@@ -205,8 +215,7 @@ public class ServicesUseCases extends UseCaseSupport {
         workflow.editPermission(c);
         r.window().validatePlanning(now());
         valid(
-                CalloutStatus.parse(text(c, STATUS)).canEditBeforeOpening()
-                        && c.get("opened_at") == null,
+                CalloutStatus.parse(c.status()).canEditBeforeOpening() && c.openedAt() == null,
                 "No se edita un servicio iniciado, cancelado o finalizado.");
         var team = enrollments.applicants(id);
         boolean participants =
@@ -220,13 +229,9 @@ public class ServicesUseCases extends UseCaseSupport {
                                                         EnrollmentStatus.valueOf(text(e, STATUS))));
         if (participants)
             valid(
-                    r.kind().equals(c.get("kind")),
+                    r.kind().equals(c.kind()),
                     "Con participantes no se cambia el tipo de convocatoria.");
-        if (!r.window().start().equals(time(c, START_AT))
-                || !r.window().end().equals(time(c, END_AT))) {
-            var proposed = new HashMap<>(c);
-            proposed.put(START_AT, r.window().start());
-            proposed.put(END_AT, r.window().end());
+        if (!r.window().start().equals(c.startAt()) || !r.window().end().equals(c.endAt())) {
             for (var e :
                     team.stream()
                             .filter(
@@ -237,32 +242,27 @@ public class ServicesUseCases extends UseCaseSupport {
                             .toList()) {
                 enrollments.lockVolunteer(id(e, VOLUNTEER_ID));
                 valid(
-                        !workflow.overlap(proposed, id(e, VOLUNTEER_ID)),
+                        !workflow.overlap(c, id(e, VOLUNTEER_ID), r.window()),
                         "El nuevo horario se cruza con otro servicio de un participante.");
             }
         }
-        var proposed = new HashMap<>(c);
-        proposed.put("total_volunteers", r.capacity().total());
-        proposed.put("graduate_slots", r.capacity().graduates());
-        proposed.put("radio_slots", r.capacity().radio());
-        proposed.put("pilot_slots", r.capacity().pilots());
         valid(
-                workflow.fits(proposed),
+                workflow.fits(c, r.capacity()),
                 "Los nuevos cupos no admiten al equipo inscrito o dejan sin espacio las funciones y los graduados requeridos.");
         valid(
-                r.code() == null || Objects.equals(code(r.code()), c.get(SERVICE_CODE)),
+                r.code() == null || Objects.equals(code(r.code()), c.serviceCode()),
                 "El código asignado es inmutable.");
         valid(
-                c.get("service_category") == null || r.category().equals(c.get("service_category")),
+                c.serviceCategory() == null || r.category().equals(c.serviceCategory()),
                 "La categoría del código se fija al crear la convocatoria.");
-        String storedCode = (String) c.get(SERVICE_CODE);
+        String storedCode = c.serviceCode();
         if (storedCode == null && chief()) {
             var generated = reserveCode(r.category());
             storedCode = generated.value();
-            repository.generatedCode(id, generated);
-            repository.recordCode(id, storedCode, r.serviceType(), actor().id());
+            codes.generatedCode(id, generated);
+            codes.recordCode(id, storedCode, r.serviceType(), actor().id());
         }
-        repository.edit(id, r, storedCode);
+        commands.edit(id, r, storedCode);
         workflow.synchronize(workflow.locked(id));
         workflow.announce(
                 c,
@@ -275,31 +275,27 @@ public class ServicesUseCases extends UseCaseSupport {
     public void status(UUID id, Status r) {
         var c = workflow.locked(id);
         workflow.editPermission(c);
-        valid(
-                time(c, START_AT).isAfter(now()) && c.get("opened_at") == null,
-                "La convocatoria ya comenzó.");
+        valid(c.startAt().isAfter(now()) && c.openedAt() == null, "La convocatoria ya comenzó.");
         if (r.status() == CalloutStatus.ABIERTA) {
+            valid(c.serviceCode() != null, "Jefatura debe asignar un código antes de publicar.");
             valid(
-                    c.get(SERVICE_CODE) != null,
-                    "Jefatura debe asignar un código antes de publicar.");
-            valid(
-                    CalloutStatus.parse(text(c, STATUS)) == CalloutStatus.BORRADOR
-                            && time(c, "deadline").isAfter(now()),
+                    CalloutStatus.parse(c.status()) == CalloutStatus.BORRADOR
+                            && c.deadline().isAfter(now()),
                     "Solo se publica un borrador con plazo vigente.");
-            repository.status(id, CalloutStatus.ABIERTA);
-            c.put(STATUS, CalloutStatus.ABIERTA.name());
+            commands.status(id, CalloutStatus.ABIERTA);
+            c = workflow.locked(id);
             workflow.synchronize(c);
-            for (var user : repository.activeUsers())
+            for (var user : eligibility.activeUsers())
                 if (workflow.compatible(c, user))
                     notifyUser(
                             user,
                             "CONVOCATORIA",
-                            "Nueva convocatoria: " + c.get("title"),
+                            "Nueva convocatoria: " + c.title(),
                             "/callouts/" + id);
         } else {
             valid(
                     r.status() == CalloutStatus.CANCELADA
-                            && CalloutStatus.parse(text(c, STATUS)).canEditBeforeOpening(),
+                            && CalloutStatus.parse(c.status()).canEditBeforeOpening(),
                     "Transición no permitida.");
             workflow.cancel(c, "Cancelación por el coordinador o jefatura.");
         }
@@ -333,8 +329,7 @@ public class ServicesUseCases extends UseCaseSupport {
         var c = workflow.locked(id(initial, "callout_id"));
         var e = enrollments.find(id, true);
         valid(
-                time(c, START_AT).isAfter(now())
-                        && CalloutStatus.parse(text(c, STATUS)).isPublished(),
+                c.startAt().isAfter(now()) && CalloutStatus.parse(c.status()).isPublished(),
                 "El servicio no admite revisiones de inscripción.");
         if (EnrollmentStatus.valueOf(text(e, STATUS)) == EnrollmentStatus.PENDIENTE_REEMPLAZO) {
             require(chief(), "Solo Jefatura puede resolver un reemplazo.");
@@ -380,11 +375,7 @@ public class ServicesUseCases extends UseCaseSupport {
         notifyUser(
                 id(e, VOLUNTEER_ID),
                 "INSCRIPCION",
-                c.get("title")
-                        + ": "
-                        + (r.approved() ? "ACEPTADA" : "RECHAZADA")
-                        + ". "
-                        + r.comment(),
+                c.title() + ": " + (r.approved() ? "ACEPTADA" : "RECHAZADA") + ". " + r.comment(),
                 "/services?enrollment=" + id);
     }
 
@@ -392,7 +383,7 @@ public class ServicesUseCases extends UseCaseSupport {
         var c = workflow.locked(id);
         workflow.operationPermission(c);
         workflow.model(c).requireOperation(r.action(), now());
-        repository.operation(id, r.action(), r.observations(), now());
+        commands.operation(id, r.action(), r.observations(), now());
     }
 
     public void photo(UUID id, byte[] bytes) {
@@ -402,17 +393,17 @@ public class ServicesUseCases extends UseCaseSupport {
                 bytes != null && bytes.length <= 10 * 1024 * 1024,
                 "La foto debe pesar como máximo 10 MB.");
         String type = images.validate(bytes);
-        repository.photo(id, bytes, type, actor().id(), now());
+        photos.photo(id, bytes, type, actor().id(), now());
     }
 
     public CalloutRepository.TeamPhoto photo(UUID id) {
         detail(id);
-        return repository.photo(id);
+        return photos.photo(id);
     }
 
     public List<Map<String, Object>> codes() {
         require(chief(), "Solo jefatura consulta el historial de códigos.");
-        return repository.codes();
+        return codes.codes();
     }
 
     public List<Map<String, Object>> responsibleCandidates(UUID id) {
@@ -431,7 +422,7 @@ public class ServicesUseCases extends UseCaseSupport {
         return responsibleManagement.history(id);
     }
 
-    public List<Map<String, Object>> schedule(LocalDate date) {
+    public List<CalloutDetails> schedule(LocalDate date) {
         return documents.schedule(date);
     }
 
@@ -440,6 +431,6 @@ public class ServicesUseCases extends UseCaseSupport {
     }
 
     public List<Map<String, Object>> myPhotos() {
-        return repository.photos(actor().id());
+        return photos.photos(actor().id());
     }
 }

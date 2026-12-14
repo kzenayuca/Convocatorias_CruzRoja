@@ -43,7 +43,15 @@ class JustificationDeadlineTest {
                 when(records.find(attendance, false)).thenReturn(a);
                 when(records.find(attendance, true)).thenReturn(a);
                 when(workflow.locked(callout))
-                        .thenReturn(Map.of("start_at", start, "end_at", end, "title", "Guardia"));
+                        .thenReturn(
+                                CalloutFixture.from(
+                                        Map.of(
+                                                "start_at",
+                                                start,
+                                                "end_at",
+                                                end,
+                                                "title",
+                                                "Guardia")));
                 when(justifications.justification(any(UUID.class), eq(false)))
                         .thenReturn(
                                 Map.of(
