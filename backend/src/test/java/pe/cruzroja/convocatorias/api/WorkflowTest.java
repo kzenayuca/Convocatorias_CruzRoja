@@ -82,6 +82,16 @@ class WorkflowTest {
             return r.body().isBlank() ? json.nullNode() : json.readTree(r.body());
         }
 
+        /** Todas las convocatorias vigentes visibles, recorriendo cada página del listado. */
+        String allCallouts() throws Exception {
+            var all = new StringBuilder();
+            for (int page = 0; ; page++) {
+                var result = ok("/callouts?page=" + page + "&size=100", "GET", null);
+                all.append(result.get("items"));
+                if (page + 1 >= result.get("totalPages").asInt()) return all.toString();
+            }
+        }
+
         Client login(String email) throws Exception {
             ok("/auth/login", "POST", Map.of("email", email, "password", "convocatorias"));
             return this;
@@ -457,9 +467,9 @@ class WorkflowTest {
                                 "POST",
                                 Map.of("requirementsAccepted", true, "position", "SOCORRISTA"))
                         .statusCode());
-        var list = c.ok("/callouts", "GET", null);
-        assertFalse(list.toString().contains(overlap.toString()));
-        assertTrue(list.toString().contains(boundary.toString()));
+        var list = c.allCallouts();
+        assertFalse(list.contains(overlap.toString()));
+        assertTrue(list.contains(boundary.toString()));
         c.enroll(boundary, "SOCORRISTA");
     }
 
@@ -3011,7 +3021,7 @@ class WorkflowTest {
                 "Y-" + userId.toString().substring(0, 12));
         var user = new Client().login(email);
         var admin = new Client().login("jefatura@demo.pe");
-        assertFalse(user.ok("/callouts", "GET", null).toString().contains(first.toString()));
+        assertFalse(user.allCallouts().contains(first.toString()));
         var enrollmentBody = Map.of("requirementsAccepted", true, "position", "SOCORRISTA");
         assertEquals(
                 400,
@@ -3032,8 +3042,8 @@ class WorkflowTest {
                         "SELECT count(*) FROM notifications WHERE recipient_id=? AND type='CICLO_ANUAL'",
                         Integer.class,
                         userId));
-        assertTrue(user.ok("/callouts", "GET", null).toString().contains(first.toString()));
-        assertFalse(user.ok("/callouts", "GET", null).toString().contains(next.toString()));
+        assertTrue(user.allCallouts().contains(first.toString()));
+        assertFalse(user.allCallouts().contains(next.toString()));
         user.ok("/callouts/" + first + "/enrollments", "POST", enrollmentBody);
         assertEquals(
                 400,

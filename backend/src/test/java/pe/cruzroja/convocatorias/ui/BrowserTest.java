@@ -242,7 +242,7 @@ class BrowserTest {
                                         .executeAsyncScript(
                                                 """
             const done=arguments[arguments.length-1];
-            fetch('/api/v1/callouts').then(r=>r.json()).then(rows=>{
+            (function all(p,acc){return fetch('/api/v1/callouts?page='+p+'&size=100').then(r=>r.json()).then(pg=>{acc.push(...pg.items);return p+1<pg.totalPages?all(p+1,acc):acc;});})(0,[]).then(rows=>{
               const start=new Date(); start.setUTCFullYear(start.getUTCFullYear()+3); start.setUTCHours(14,0,0,0);
               while(rows.some(c=>Date.parse(c.start_at)<start.getTime()+3*3600000 && Date.parse(c.end_at)>start.getTime())) start.setUTCDate(start.getUTCDate()+1);
               done(new Date(start.getTime()-5*3600000).toISOString().slice(0,16));
@@ -348,7 +348,7 @@ class BrowserTest {
                                         .executeAsyncScript(
                                                 """
             const done=arguments[arguments.length-1];
-            fetch('/api/v1/callouts').then(r=>r.json()).then(rows=>{
+            (function all(p,acc){return fetch('/api/v1/callouts?page='+p+'&size=100').then(r=>r.json()).then(pg=>{acc.push(...pg.items);return p+1<pg.totalPages?all(p+1,acc):acc;});})(0,[]).then(rows=>{
               const start=new Date(); start.setUTCFullYear(start.getUTCFullYear()+2); start.setUTCHours(14,0,0,0);
               while(rows.some(c=>Date.parse(c.start_at)<start.getTime()+3*3600000 && Date.parse(c.end_at)>start.getTime()))
                 start.setUTCDate(start.getUTCDate()+1);
@@ -449,7 +449,7 @@ class BrowserTest {
                                         .executeAsyncScript(
                                                 """
             const done=arguments[arguments.length-1];
-            fetch('/api/v1/callouts').then(r=>r.json()).then(rows=>{
+            (function all(p,acc){return fetch('/api/v1/callouts?page='+p+'&size=100').then(r=>r.json()).then(pg=>{acc.push(...pg.items);return p+1<pg.totalPages?all(p+1,acc):acc;});})(0,[]).then(rows=>{
               const start=new Date(); start.setUTCFullYear(start.getUTCFullYear()+5); start.setUTCHours(14,0,0,0);
               while(rows.some(c=>Date.parse(c.start_at)<start.getTime()+3*3600000 && Date.parse(c.end_at)>start.getTime())) start.setUTCDate(start.getUTCDate()+1);
               done(new Date(start.getTime()-5*3600000).toISOString().slice(0,16));
@@ -662,7 +662,7 @@ class BrowserTest {
                                         .executeAsyncScript(
                                                 """
             const done=arguments[arguments.length-1];
-            fetch('/api/v1/callouts').then(r=>r.json()).then(rows=>{
+            (function all(p,acc){return fetch('/api/v1/callouts?page='+p+'&size=100').then(r=>r.json()).then(pg=>{acc.push(...pg.items);return p+1<pg.totalPages?all(p+1,acc):acc;});})(0,[]).then(rows=>{
               const start=new Date(); start.setUTCFullYear(start.getUTCFullYear()+4); start.setUTCHours(14,0,0,0);
               while(rows.some(c=>Date.parse(c.start_at)<start.getTime()+3*3600000 && Date.parse(c.end_at)>start.getTime())) start.setUTCDate(start.getUTCDate()+1);
               done(new Date(start.getTime()-5*3600000).toISOString().slice(0,16));

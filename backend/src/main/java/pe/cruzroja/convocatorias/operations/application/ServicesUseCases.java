@@ -144,18 +144,32 @@ public class ServicesUseCases extends UseCaseSupport {
         }
     }
 
-    public List<Map<String, Object>> callouts(boolean history) {
-        return repository.views().stream()
-                .filter(
-                        c -> {
-                            if (history != !time(c, END_AT).isAfter(now())) return false;
-                            if (workflow.canEdit(c)) return true;
-                            if (history) return repository.attended(id(c, "id"), actor().id());
-                            return CalloutStatus.parse(text(c, STATUS)).isPublished()
-                                    && workflow.compatible(c, actor().id());
-                        })
-                .map(presentation::present)
-                .toList();
+    /** Parámetros del listado recibidos del cliente; la visibilidad la decide el caso de uso. */
+    public record CalloutSearch(
+            boolean history, String search, Set<CalloutStatus> statuses, int page, int size) {}
+
+    /**
+     * Lista una página de convocatorias. Historial, visibilidad y búsqueda se filtran en SQL antes
+     * de paginar, con las mismas reglas de {@link CalloutWorkflow#canEdit}, {@code attended} y
+     * {@link CalloutWorkflow#compatible}; la presentación carga sus datos por lote.
+     */
+    public CalloutPage callouts(CalloutSearch search) {
+        var viewer =
+                new CalloutQuery.Viewer(
+                        actor().id(),
+                        chief(),
+                        actor().graduated() && "VOLUNTARIO".equals(actor().role()));
+        var page =
+                repository.page(
+                        new CalloutQuery(
+                                search.history(),
+                                now(),
+                                viewer,
+                                search.search(),
+                                search.statuses(),
+                                search.page(),
+                                search.size()));
+        return page.withItems(presentation.presentAll(page.items()));
     }
 
     public Map<String, Object> detail(UUID id) {
