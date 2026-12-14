@@ -1054,35 +1054,64 @@ class WorkflowTest {
         c.ok("/callouts/" + mine, "GET", null);
     }
 
-    @Test
-    void photoUploadIsRestrictedButAllActiveAccountsCanViewAndParticipantFindsItInProfile()
-            throws Exception {
-        var start = freeSlot();
-        var id = service(start, start.plusHours(3));
-        var user = new Client().login("voluntario@demo.pe");
-        var admin = new Client().login("jefatura@demo.pe");
-        var recruiter = new Client().login("reclutador@demo.pe");
+    private byte[] teamPhoto() throws Exception {
         var image =
                 new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
         var output = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(image, "png", output);
-        assertEquals(403, user.photo(id, output.toByteArray()));
-        assertEquals(200, admin.photo(id, output.toByteArray()));
-        assertEquals(200, user.request("/callouts/" + id + "/photo", "GET", null).statusCode());
-        assertEquals(403, recruiter.photo(id, output.toByteArray()));
+        return output.toByteArray();
+    }
+
+    private UUID upcomingPhotoService() {
+        var start = freeSlot();
+        return service(start, start.plusHours(3));
+    }
+
+    @Test
+    void photoUploadRequiresChiefOrAssignedResponsible() throws Exception {
+        var id = upcomingPhotoService();
+        var user = new Client().login("voluntario@demo.pe");
+        var admin = new Client().login("jefatura@demo.pe");
+        var recruiter = new Client().login("reclutador@demo.pe");
+        var photo = teamPhoto();
+        assertEquals(403, user.photo(id, photo));
+        assertEquals(200, admin.photo(id, photo));
+        assertEquals(403, recruiter.photo(id, photo));
         recruiter.enroll(id, "SOCORRISTA");
-        assertEquals(403, recruiter.photo(id, output.toByteArray()));
+        assertEquals(403, recruiter.photo(id, photo));
         admin.ok(
                 "/callouts/" + id + "/responsible",
                 "PUT",
                 Map.of("userId", UUID.fromString("00000000-0000-0000-0000-000000000002")));
-        assertEquals(200, recruiter.photo(id, output.toByteArray()));
+        assertEquals(200, recruiter.photo(id, photo));
         assertEquals(
                 1,
                 db.queryForObject(
                         "SELECT count(*) FROM callout_photo_archive WHERE callout_id=?",
                         Integer.class,
                         id));
+    }
+
+    @Test
+    void activeAccountsCanReadTeamPhoto() throws Exception {
+        var id = upcomingPhotoService();
+        var admin = new Client().login("jefatura@demo.pe");
+        assertEquals(200, admin.photo(id, teamPhoto()));
+        for (var email : List.of("voluntario@demo.pe", "jefatura@demo.pe", "reclutador@demo.pe")) {
+            var account = new Client().login(email);
+            assertEquals(
+                    200, account.request("/callouts/" + id + "/photo", "GET", null).statusCode());
+        }
+    }
+
+    @Test
+    void profilePhotosRequirePastAttendanceAndExcludeUpcomingParticipation() throws Exception {
+        var id = upcomingPhotoService();
+        var admin = new Client().login("jefatura@demo.pe");
+        var recruiter = new Client().login("reclutador@demo.pe");
+        var user = new Client().login("voluntario@demo.pe");
+        recruiter.enroll(id, "SOCORRISTA");
+        assertEquals(200, admin.photo(id, teamPhoto()));
         assertFalse(
                 recruiter.ok("/profile/photos", "GET", null).toString().contains(id.toString()));
         assertFalse(user.ok("/profile/photos", "GET", null).toString().contains(id.toString()));
@@ -1096,14 +1125,23 @@ class WorkflowTest {
                 end.minusHours(3),
                 end,
                 e);
-        assertEquals(200, admin.photo(previous, output.toByteArray()));
+        assertEquals(200, admin.photo(previous, teamPhoto()));
         assertTrue(
                 recruiter
                         .ok("/profile/photos", "GET", null)
                         .toString()
                         .contains(previous.toString()));
+        assertFalse(
+                user.ok("/profile/photos", "GET", null).toString().contains(previous.toString()));
+    }
+
+    @Test
+    void photoUploadValidatesImageAndSizeAndPreservesAcceptedBytes() throws Exception {
+        var id = upcomingPhotoService();
+        var admin = new Client().login("jefatura@demo.pe");
+        var photo = teamPhoto();
         assertEquals(400, admin.photo(id, "invalid image".getBytes()));
-        byte[] large = Arrays.copyOf(output.toByteArray(), 3 * 1024 * 1024);
+        byte[] large = Arrays.copyOf(photo, 3 * 1024 * 1024);
         assertEquals(200, admin.photo(id, large));
         assertEquals(
                 large.length,
@@ -1111,8 +1149,7 @@ class WorkflowTest {
                         "SELECT octet_length(team_photo) FROM callouts WHERE id=?",
                         Integer.class,
                         id));
-        assertEquals(
-                413, admin.photo(id, Arrays.copyOf(output.toByteArray(), 10 * 1024 * 1024 + 1)));
+        assertEquals(413, admin.photo(id, Arrays.copyOf(photo, 10 * 1024 * 1024 + 1)));
     }
 
     @Test
