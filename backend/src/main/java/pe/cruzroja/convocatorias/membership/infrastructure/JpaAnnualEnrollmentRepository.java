@@ -2,7 +2,9 @@ package pe.cruzroja.convocatorias.membership.infrastructure;
 
 import jakarta.persistence.EntityManager;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,24 +58,24 @@ public class JpaAnnualEnrollmentRepository implements AnnualEnrollmentRepository
     }
 
     @Override
-    public void preserveCommitments(UUID user, UUID actor, LocalDateTime at) {
-        // One additive statement preserves future confirmed commitments without renewing other
-        // years.
-        // Keeping this insert atomic also preserves metadata on cycles already registered manually.
+    public void preserveCommitments(
+            UUID user, Collection<Integer> years, UUID actor, LocalDateTime at) {
+        // Membership only writes its own cycles; the committed years come from Operations.
+        // ON CONFLICT keeps the metadata of cycles already registered and makes retries idempotent.
+        // Every insert joins the caller's transaction, so graduation stays all-or-nothing.
         entities.flush();
-        entities.createNativeQuery(
-                        """
-                INSERT INTO annual_enrollments(user_id,year,registered_by,registered_at,source)
-                SELECT DISTINCT e.volunteer_id,EXTRACT(YEAR FROM c.start_at)::int,
-                       CAST(:actor AS uuid),CAST(:at AS timestamp),'GRADUACION'
-                FROM enrollments e JOIN callouts c ON c.id=e.callout_id
-                WHERE e.volunteer_id=:user AND e.status='CONFIRMADA' AND c.start_at>=:at
-                ON CONFLICT(user_id,year) DO NOTHING
-                """)
-                .setParameter("user", user)
-                .setParameter("actor", actor)
-                .setParameter("at", at)
-                .executeUpdate();
+        for (int year : new TreeSet<>(years))
+            entities.createNativeQuery(
+                            """
+                    INSERT INTO annual_enrollments(user_id,year,registered_by,registered_at,source)
+                    VALUES (:user,:year,:actor,:at,'GRADUACION')
+                    ON CONFLICT(user_id,year) DO NOTHING
+                    """)
+                    .setParameter("user", user)
+                    .setParameter("year", year)
+                    .setParameter("actor", actor)
+                    .setParameter("at", at)
+                    .executeUpdate();
     }
 
     @Override

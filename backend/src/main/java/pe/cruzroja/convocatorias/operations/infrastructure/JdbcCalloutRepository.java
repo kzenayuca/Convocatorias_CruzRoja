@@ -6,11 +6,20 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import pe.cruzroja.convocatorias.operations.application.*;
 import pe.cruzroja.convocatorias.operations.domain.*;
+import pe.cruzroja.convocatorias.shared.application.NotFound;
+import pe.cruzroja.convocatorias.shared.application.VolunteerEligibility;
 import pe.cruzroja.convocatorias.shared.infrastructure.JdbcSupport;
 
+/**
+ * Persistencia de convocatorias. La elegibilidad de cuentas, perfiles y ciclos anuales pertenece a
+ * Membresía y se consulta mediante {@link VolunteerEligibility}, sin leer sus tablas.
+ */
 public class JdbcCalloutRepository extends JdbcSupport implements CalloutRepository {
-    public JdbcCalloutRepository(JdbcTemplate db) {
+    private final VolunteerEligibility volunteers;
+
+    public JdbcCalloutRepository(JdbcTemplate db, VolunteerEligibility volunteers) {
         super(db);
+        this.volunteers = volunteers;
     }
 
     private static final CalloutViewMapper VIEW_MAPPER = new CalloutViewMapper();
@@ -38,17 +47,15 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
      * Vigentes: publicada y {@code CalloutWorkflow.compatible}. Un voluntario activo siempre
      * califica para GRADUADO (graduado) o FORMACION (no graduado), que no exigen cupo; por eso la
      * compatibilidad se reduce a cuenta activa, ciclo anual del año del servicio y ausencia de
-     * cruce con {@link #overlaps}.
+     * cruce con {@link #overlaps}. La cuenta y los ciclos los resuelve Membresía mediante {@link
+     * VolunteerEligibility#enablement}; aquí solo se filtran convocatorias e inscripciones.
      */
-    private static final String PUBLISHED_COMPATIBLE =
-            "c.status IN ('ABIERTA','CERRADA')"
-                    + " AND EXISTS(SELECT 1 FROM users v"
-                    + " JOIN volunteer_profiles vp ON vp.user_id=v.id"
-                    + " WHERE v.id=? AND v.status='ACTIVO' AND v.role='VOLUNTARIO'"
-                    + " AND (NOT v.graduated OR EXISTS(SELECT 1 FROM annual_enrollments ae"
-                    + " WHERE ae.user_id=v.id"
-                    + " AND ae.year=CAST(EXTRACT(YEAR FROM c.start_at) AS INTEGER))))"
-                    + " AND NOT EXISTS(SELECT 1 FROM enrollments oe"
+    private static final String PUBLISHED = "c.status IN ('ABIERTA','CERRADA')";
+
+    private static final String SERVICE_YEAR = "CAST(EXTRACT(YEAR FROM c.start_at) AS INTEGER)";
+
+    private static final String WITHOUT_OVERLAP =
+            "NOT EXISTS(SELECT 1 FROM enrollments oe"
                     + " JOIN callouts o ON o.id=oe.callout_id"
                     + " WHERE oe.volunteer_id=? AND oe.status='CONFIRMADA'"
                     + " AND o.status<>'CANCELADA' AND o.id<>c.id"
@@ -89,7 +96,7 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
         return CalloutPage.of(items, query.page(), query.size(), total);
     }
 
-    private static String listingFilter(CalloutQuery query, List<Object> args) {
+    private String listingFilter(CalloutQuery query, List<Object> args) {
         var sql = new StringBuilder(query.history() ? " WHERE c.end_at<=?" : " WHERE c.end_at>?");
         args.add(query.now());
         var viewer = query.viewer();
@@ -104,9 +111,7 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
                 sql.append(ATTENDED);
                 args.add(viewer.id());
             } else {
-                sql.append('(').append(PUBLISHED_COMPATIBLE).append(')');
-                args.add(viewer.id());
-                args.add(viewer.id());
+                sql.append('(').append(publishedCompatible(viewer.id(), args)).append(')');
             }
             sql.append(')');
         }
@@ -122,6 +127,23 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
             sql.append(')');
         }
         return sql.toString();
+    }
+
+    private String publishedCompatible(UUID viewer, List<Object> args) {
+        var enablement = volunteers.enablement(viewer);
+        if (!enablement.activeVolunteer()) return "FALSE";
+        var sql = new StringBuilder(PUBLISHED);
+        if (!enablement.everyYear()) {
+            if (enablement.years().isEmpty()) return "FALSE";
+            sql.append(" AND ")
+                    .append(SERVICE_YEAR)
+                    .append(" IN (")
+                    .append(placeholders(enablement.years().size()))
+                    .append(')');
+            enablement.years().stream().sorted().forEach(args::add);
+        }
+        args.add(viewer);
+        return sql.append(" AND ").append(WITHOUT_OVERLAP).toString();
     }
 
     private static String escapeLike(String value) {
@@ -189,16 +211,13 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
     }
 
     public Participant participant(UUID id) {
-        var p =
-                row(
-                        "SELECT u.status,u.role,u.graduated,p.radio_qualified,p.pilot_qualified FROM users u JOIN volunteer_profiles p ON p.user_id=u.id WHERE u.id=?",
-                        id);
+        var standing = volunteers.standing(id);
         return new Participant(
-                "ACTIVO".equals(p.get("status")),
-                "VOLUNTARIO".equals(p.get("role")),
-                Boolean.TRUE.equals(p.get("graduated")),
-                Boolean.TRUE.equals(p.get("radio_qualified")),
-                Boolean.TRUE.equals(p.get("pilot_qualified")));
+                standing.active(),
+                standing.volunteer(),
+                standing.graduated(),
+                standing.radioQualified(),
+                standing.pilotQualified());
     }
 
     public boolean overlaps(UUID callout, UUID user, LocalDateTime start, LocalDateTime end) {
@@ -255,30 +274,17 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
     }
 
     public List<UUID> activeUsers() {
-        return db.queryForList("SELECT id FROM users WHERE status='ACTIVO'", UUID.class);
+        return volunteers.activeAccounts();
     }
 
     public boolean annualEligible(UUID user, int year) {
-        return requiredScalar(
-                "SELECT NOT u.graduated OR EXISTS(SELECT 1 FROM annual_enrollments a WHERE a.user_id=u.id AND a.year=?) FROM users u WHERE u.id=?",
-                Boolean.class,
-                year,
-                user);
+        var eligible = volunteers.annualEligibility(user, List.of(year)).get(year);
+        if (eligible == null) throw new NotFound();
+        return eligible;
     }
 
     public Map<Integer, Boolean> annualEligibility(UUID user, Collection<Integer> years) {
-        var eligibility = new HashMap<Integer, Boolean>();
-        if (years.isEmpty()) return eligibility;
-        var args = new ArrayList<Object>(years);
-        args.add(user);
-        db.query(
-                "SELECT y.year,NOT u.graduated OR EXISTS(SELECT 1 FROM annual_enrollments a WHERE a.user_id=u.id AND a.year=y.year) FROM (VALUES "
-                        + String.join(
-                                ",", Collections.nCopies(years.size(), "(CAST(? AS INTEGER))"))
-                        + ") AS y(year) CROSS JOIN users u WHERE u.id=?",
-                (RowCallbackHandler) r -> eligibility.put(r.getInt(1), r.getBoolean(2)),
-                args.toArray());
-        return eligibility;
+        return volunteers.annualEligibility(user, years);
     }
 
     public int nextCodeSequence(String category, int year) {

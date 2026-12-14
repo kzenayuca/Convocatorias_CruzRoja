@@ -18,6 +18,7 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+import pe.cruzroja.convocatorias.membership.infrastructure.JdbcVolunteerEligibility;
 import pe.cruzroja.convocatorias.operations.application.CalloutPresentation;
 import pe.cruzroja.convocatorias.operations.application.CalloutWorkflow;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
@@ -89,7 +90,7 @@ class CalloutListingQueryCountTest {
                         return NOW;
                     }
                 };
-        var repository = new JdbcCalloutRepository(db);
+        var repository = new JdbcCalloutRepository(db, new JdbcVolunteerEligibility(db));
         var enrollments = new JdbcEnrollmentRepository(db);
         var workflow = new CalloutWorkflow(repository, enrollments, context, null);
         var presentation = new CalloutPresentation(repository, enrollments, workflow, context);

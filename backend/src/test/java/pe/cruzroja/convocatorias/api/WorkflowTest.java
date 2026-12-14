@@ -15,6 +15,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
+import pe.cruzroja.convocatorias.membership.infrastructure.JdbcVolunteerEligibility;
 import pe.cruzroja.convocatorias.membership.infrastructure.JdbcVolunteerRepository;
 import pe.cruzroja.convocatorias.operations.application.ServiceMaintenance;
 import pe.cruzroja.convocatorias.operations.infrastructure.JdbcCalloutRepository;
@@ -3366,6 +3367,49 @@ class WorkflowTest {
     }
 
     @Test
+    void graduationKeepsFutureCommitmentsByRegisteringTheirAnnualCycles() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        var admin = new Client().login("jefatura@demo.pe");
+        var start = freeSlot();
+        var future = service(start, start.plusHours(3));
+        UUID commitment = UUID.randomUUID();
+        db.update(
+                "INSERT INTO enrollments(id,volunteer_id,callout_id,status,position) VALUES (?,?,?,'CONFIRMADA','SOCORRISTA')",
+                commitment,
+                trainee.id(),
+                future);
+        withGraduationTargetsOf200Hours(
+                admin,
+                () -> {
+                    admin.ok(
+                            "/users/" + trainee.id(),
+                            "PUT",
+                            Map.of(
+                                    "role",
+                                    "VOLUNTARIO",
+                                    "graduated",
+                                    true,
+                                    "status",
+                                    "ACTIVO",
+                                    "comment",
+                                    "Graduación con compromisos futuros"));
+                    assertEquals(
+                            List.of("GRADUACION"),
+                            db.queryForList(
+                                    "SELECT source FROM annual_enrollments WHERE user_id=? AND year=?",
+                                    String.class,
+                                    trainee.id(),
+                                    start.getYear()));
+                    assertEquals(
+                            "CONFIRMADA",
+                            db.queryForObject(
+                                    "SELECT status FROM enrollments WHERE id=?",
+                                    String.class,
+                                    commitment));
+                });
+    }
+
+    @Test
     void chiefCanFindTheReplacementWhenTheVolunteerHasNoNamedProposal() throws Exception {
         var start = freeSlot();
         var c = service(start, start.plusHours(3));
@@ -3622,7 +3666,8 @@ class WorkflowTest {
                 calloutId);
 
         // Ejecutar el repositorio JDBC real, sin mocks.
-        var members = new JdbcCalloutRepository(db).members(calloutId);
+        var members =
+                new JdbcCalloutRepository(db, new JdbcVolunteerEligibility(db)).members(calloutId);
 
         // Verificar: únicamente se devuelve el miembro confirmado.
         assertEquals(1, members.size());
