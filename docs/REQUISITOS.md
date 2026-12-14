@@ -93,8 +93,8 @@ personalmente: el sistema no certifica esos antecedentes.
 | RF04 | Componer equipo y asignar responsable | ServicesUseCases / Callout | RN05–06, RN11 |
 | RF05 | Consultar programación y operar | ServicesUseCases | RN13–15, RN29 |
 | RF06 | Registrar/confirmar/revisar asistencia | AttendanceUseCases | RN15–17 |
-| RF07 | Justificar o solicitar reemplazo | AttendanceUseCases / ReplacementUseCases | RN18–22 |
-| RF08 | Consultar horas, graduación y aprobar reportes | AttendanceUseCases / AccountsUseCases | RN24–27 |
+| RF07 | Justificar o solicitar reemplazo | JustificationUseCases / ReplacementUseCases | RN18–22 |
+| RF08 | Consultar horas, graduación y aprobar reportes | AttendanceReportUseCases / GraduationTracking / MonthlyClosureUseCases / AccountsUseCases | RN24–27 |
 | RF09 | Gestionar solicitudes de materiales | MaterialsUseCases | RN23 |
 | RF10 | Publicar y consultar avisos | NoticesUseCases | RN28–29 |
 | RF11 | Registrar ciclo anual | AnnualEnrollmentUseCases | RN08 |

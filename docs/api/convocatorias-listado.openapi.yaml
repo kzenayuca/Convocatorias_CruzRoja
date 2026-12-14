@@ -1,0 +1,161 @@
+openapi: 3.0.3
+info:
+  title: Convocatorias Cruz Roja · Operaciones
+  version: 2.7.0
+  description: |
+    Listado paginado de convocatorias (DA-07, issue #119).
+    Autenticación por sesión: `GET /auth/csrf`, luego `POST /auth/login` con la cabecera CSRF devuelta.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Backend local
+tags:
+  - name: Convocatorias
+    description: Módulo de Operaciones
+paths:
+  /callouts:
+    get:
+      tags: [Convocatorias]
+      operationId: listCallouts
+      summary: Lista una página de convocatorias visibles para el usuario
+      description: |
+        Filtra en la base de datos por historial, visibilidad y búsqueda antes de paginar.
+        Jefatura ve todas. Un responsable graduado ve las que gestiona. En vigentes, el voluntario ve
+        las publicadas (ABIERTA/CERRADA) compatibles con su cuenta, ciclo anual y horario; en historial,
+        las que asistió. Orden: `start_at`, `id`.
+      parameters:
+        - name: history
+          in: query
+          description: "`false`: servicios que no han terminado. `true`: servicios terminados."
+          schema: { type: boolean, default: false }
+        - name: page
+          in: query
+          description: Número de página desde 0.
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          description: Convocatorias por página.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: q
+          in: query
+          description: Texto buscado en código, título, tipo y lugar, sin distinguir mayúsculas.
+          schema: { type: string, maxLength: 100 }
+          example: salud
+        - name: statuses
+          in: query
+          description: Con `q`, agrega las convocatorias de estos estados (los que coinciden con la etiqueta buscada).
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: { $ref: '#/components/schemas/CalloutStatus' }
+      responses:
+        '200':
+          description: Página de convocatorias
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalloutPage' }
+              example:
+                items:
+                  - id: 3f1c2b9e-1d2a-4c55-9a1e-0c5d9d1b7a10
+                    service_code: I-JUN-2026-004
+                    title: Apoyo en campaña de salud
+                    service_type: Apoyo Salud
+                    location: Cayma
+                    status: ABIERTA
+                    start_at: '2026-06-20T08:00:00-05:00'
+                    end_at: '2026-06-20T14:00:00-05:00'
+                    total_volunteers: 4
+                    positions:
+                      - { position: TOTAL, required: 4, filled: 1 }
+                    can_edit: false
+                    eligible_positions: [SOCORRISTA]
+                    my_enrollment: null
+                    contact: Consultar a jefatura
+                    coverage: PENDIENTE
+                    execution: PROGRAMADO
+                page: 0
+                size: 20
+                totalItems: 1
+                totalPages: 1
+        '400':
+          description: Parámetros fuera de rango o estado desconocido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { mensaje: El tamaño de página debe estar entre 1 y 100. }
+        '401':
+          description: Sin sesión iniciada
+      security:
+        - session: []
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+  schemas:
+    CalloutStatus:
+      type: string
+      enum: [BORRADOR, ABIERTA, CERRADA, CANCELADA, FINALIZADA, PUBLICADA, CONFIRMADA]
+    CalloutPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/CalloutSummary' }
+        page: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 100 }
+        totalItems: { type: integer, format: int64, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+    Position:
+      type: object
+      properties:
+        position: { type: string, enum: [TOTAL, GRADUADO, RADIOPERADOR, PILOTO] }
+        required: { type: integer }
+        filled: { type: integer }
+    OwnEnrollment:
+      type: object
+      nullable: true
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string }
+        position: { type: string }
+    CalloutSummary:
+      type: object
+      description: Representación existente de una convocatoria (sin cambios por la paginación).
+      additionalProperties: true
+      properties:
+        id: { type: string, format: uuid }
+        service_code: { type: string, nullable: true }
+        title: { type: string }
+        description: { type: string }
+        service_type: { type: string }
+        service_category: { type: string, enum: [E, I, G], nullable: true }
+        location: { type: string }
+        status: { $ref: '#/components/schemas/CalloutStatus' }
+        kind: { type: string, enum: [SERVICIO, INGRESO] }
+        start_at: { type: string, format: date-time }
+        end_at: { type: string, format: date-time }
+        deadline: { type: string, format: date-time }
+        responsible_id: { type: string, format: uuid, nullable: true }
+        responsible_name: { type: string, nullable: true }
+        total_volunteers: { type: integer }
+        positions:
+          type: array
+          items: { $ref: '#/components/schemas/Position' }
+        can_edit: { type: boolean }
+        can_operate: { type: boolean }
+        can_view_team: { type: boolean }
+        can_upload_photo: { type: boolean }
+        eligible_positions:
+          type: array
+          items: { type: string }
+        my_enrollment: { $ref: '#/components/schemas/OwnEnrollment' }
+        contact: { type: string, description: Teléfono del responsable o "Consultar a jefatura" }
+        coverage: { type: string, enum: [COMPLETA, PENDIENTE] }
+        execution: { type: string, enum: [PROGRAMADO, EN CURSO, FINALIZADO, CANCELADO] }
+    Error:
+      type: object
+      properties:
+        mensaje: { type: string }

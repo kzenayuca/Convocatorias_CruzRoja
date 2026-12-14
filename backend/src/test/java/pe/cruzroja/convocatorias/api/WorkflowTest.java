@@ -82,6 +82,16 @@ class WorkflowTest {
             return r.body().isBlank() ? json.nullNode() : json.readTree(r.body());
         }
 
+        /** Todas las convocatorias vigentes visibles, recorriendo cada página del listado. */
+        String allCallouts() throws Exception {
+            var all = new StringBuilder();
+            for (int page = 0; ; page++) {
+                var result = ok("/callouts?page=" + page + "&size=100", "GET", null);
+                all.append(result.get("items"));
+                if (page + 1 >= result.get("totalPages").asInt()) return all.toString();
+            }
+        }
+
         Client login(String email) throws Exception {
             ok("/auth/login", "POST", Map.of("email", email, "password", "convocatorias"));
             return this;
@@ -457,9 +467,9 @@ class WorkflowTest {
                                 "POST",
                                 Map.of("requirementsAccepted", true, "position", "SOCORRISTA"))
                         .statusCode());
-        var list = c.ok("/callouts", "GET", null);
-        assertFalse(list.toString().contains(overlap.toString()));
-        assertTrue(list.toString().contains(boundary.toString()));
+        var list = c.allCallouts();
+        assertFalse(list.contains(overlap.toString()));
+        assertTrue(list.contains(boundary.toString()));
         c.enroll(boundary, "SOCORRISTA");
     }
 
@@ -1044,35 +1054,64 @@ class WorkflowTest {
         c.ok("/callouts/" + mine, "GET", null);
     }
 
-    @Test
-    void photoUploadIsRestrictedButAllActiveAccountsCanViewAndParticipantFindsItInProfile()
-            throws Exception {
-        var start = freeSlot();
-        var id = service(start, start.plusHours(3));
-        var user = new Client().login("voluntario@demo.pe");
-        var admin = new Client().login("jefatura@demo.pe");
-        var recruiter = new Client().login("reclutador@demo.pe");
+    private byte[] teamPhoto() throws Exception {
         var image =
                 new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB);
         var output = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(image, "png", output);
-        assertEquals(403, user.photo(id, output.toByteArray()));
-        assertEquals(200, admin.photo(id, output.toByteArray()));
-        assertEquals(200, user.request("/callouts/" + id + "/photo", "GET", null).statusCode());
-        assertEquals(403, recruiter.photo(id, output.toByteArray()));
+        return output.toByteArray();
+    }
+
+    private UUID upcomingPhotoService() {
+        var start = freeSlot();
+        return service(start, start.plusHours(3));
+    }
+
+    @Test
+    void photoUploadRequiresChiefOrAssignedResponsible() throws Exception {
+        var id = upcomingPhotoService();
+        var user = new Client().login("voluntario@demo.pe");
+        var admin = new Client().login("jefatura@demo.pe");
+        var recruiter = new Client().login("reclutador@demo.pe");
+        var photo = teamPhoto();
+        assertEquals(403, user.photo(id, photo));
+        assertEquals(200, admin.photo(id, photo));
+        assertEquals(403, recruiter.photo(id, photo));
         recruiter.enroll(id, "SOCORRISTA");
-        assertEquals(403, recruiter.photo(id, output.toByteArray()));
+        assertEquals(403, recruiter.photo(id, photo));
         admin.ok(
                 "/callouts/" + id + "/responsible",
                 "PUT",
                 Map.of("userId", UUID.fromString("00000000-0000-0000-0000-000000000002")));
-        assertEquals(200, recruiter.photo(id, output.toByteArray()));
+        assertEquals(200, recruiter.photo(id, photo));
         assertEquals(
                 1,
                 db.queryForObject(
                         "SELECT count(*) FROM callout_photo_archive WHERE callout_id=?",
                         Integer.class,
                         id));
+    }
+
+    @Test
+    void activeAccountsCanReadTeamPhoto() throws Exception {
+        var id = upcomingPhotoService();
+        var admin = new Client().login("jefatura@demo.pe");
+        assertEquals(200, admin.photo(id, teamPhoto()));
+        for (var email : List.of("voluntario@demo.pe", "jefatura@demo.pe", "reclutador@demo.pe")) {
+            var account = new Client().login(email);
+            assertEquals(
+                    200, account.request("/callouts/" + id + "/photo", "GET", null).statusCode());
+        }
+    }
+
+    @Test
+    void profilePhotosRequirePastAttendanceAndExcludeUpcomingParticipation() throws Exception {
+        var id = upcomingPhotoService();
+        var admin = new Client().login("jefatura@demo.pe");
+        var recruiter = new Client().login("reclutador@demo.pe");
+        var user = new Client().login("voluntario@demo.pe");
+        recruiter.enroll(id, "SOCORRISTA");
+        assertEquals(200, admin.photo(id, teamPhoto()));
         assertFalse(
                 recruiter.ok("/profile/photos", "GET", null).toString().contains(id.toString()));
         assertFalse(user.ok("/profile/photos", "GET", null).toString().contains(id.toString()));
@@ -1086,14 +1125,23 @@ class WorkflowTest {
                 end.minusHours(3),
                 end,
                 e);
-        assertEquals(200, admin.photo(previous, output.toByteArray()));
+        assertEquals(200, admin.photo(previous, teamPhoto()));
         assertTrue(
                 recruiter
                         .ok("/profile/photos", "GET", null)
                         .toString()
                         .contains(previous.toString()));
+        assertFalse(
+                user.ok("/profile/photos", "GET", null).toString().contains(previous.toString()));
+    }
+
+    @Test
+    void photoUploadValidatesImageAndSizeAndPreservesAcceptedBytes() throws Exception {
+        var id = upcomingPhotoService();
+        var admin = new Client().login("jefatura@demo.pe");
+        var photo = teamPhoto();
         assertEquals(400, admin.photo(id, "invalid image".getBytes()));
-        byte[] large = Arrays.copyOf(output.toByteArray(), 3 * 1024 * 1024);
+        byte[] large = Arrays.copyOf(photo, 3 * 1024 * 1024);
         assertEquals(200, admin.photo(id, large));
         assertEquals(
                 large.length,
@@ -1101,8 +1149,7 @@ class WorkflowTest {
                         "SELECT octet_length(team_photo) FROM callouts WHERE id=?",
                         Integer.class,
                         id));
-        assertEquals(
-                413, admin.photo(id, Arrays.copyOf(output.toByteArray(), 10 * 1024 * 1024 + 1)));
+        assertEquals(413, admin.photo(id, Arrays.copyOf(photo, 10 * 1024 * 1024 + 1)));
     }
 
     @Test
@@ -3011,7 +3058,7 @@ class WorkflowTest {
                 "Y-" + userId.toString().substring(0, 12));
         var user = new Client().login(email);
         var admin = new Client().login("jefatura@demo.pe");
-        assertFalse(user.ok("/callouts", "GET", null).toString().contains(first.toString()));
+        assertFalse(user.allCallouts().contains(first.toString()));
         var enrollmentBody = Map.of("requirementsAccepted", true, "position", "SOCORRISTA");
         assertEquals(
                 400,
@@ -3032,8 +3079,8 @@ class WorkflowTest {
                         "SELECT count(*) FROM notifications WHERE recipient_id=? AND type='CICLO_ANUAL'",
                         Integer.class,
                         userId));
-        assertTrue(user.ok("/callouts", "GET", null).toString().contains(first.toString()));
-        assertFalse(user.ok("/callouts", "GET", null).toString().contains(next.toString()));
+        assertTrue(user.allCallouts().contains(first.toString()));
+        assertFalse(user.allCallouts().contains(next.toString()));
         user.ok("/callouts/" + first + "/enrollments", "POST", enrollmentBody);
         assertEquals(
                 400,
@@ -3075,13 +3122,26 @@ class WorkflowTest {
                         .statusCode());
     }
 
-    @Test
-    void trainingNetHoursCarryAcrossYearsAndBothReportPdfsUseThoseBalances() throws Exception {
+    /** Voluntario en formación con 120 h netas en un año y 80 h netas en el siguiente. */
+    record NetHoursVolunteer(UUID id, String name, Client client, int year) {}
+
+    @FunctionalInterface
+    interface Scenario {
+        void run() throws Exception;
+    }
+
+    /**
+     * Tres servicios confirmados de 40 h en junio de cada año y una inasistencia de 20 h en julio
+     * del segundo año, que descuenta 40 h. Ningún mes de esos años tiene cierre aprobado.
+     */
+    NetHoursVolunteer trainingVolunteerWithNetHoursAcrossTwoYears() throws Exception {
         UUID userId = UUID.randomUUID();
+        String name = "Saldo multianual " + userId.toString().substring(0, 8);
         String email = "net-" + userId + "@demo.pe";
         db.update(
-                "INSERT INTO users(id,name,email,password_hash,role,graduated,status) SELECT ?,'Saldo entre años',?,password_hash,'VOLUNTARIO',false,'ACTIVO' FROM users WHERE id=?",
+                "INSERT INTO users(id,name,email,password_hash,role,graduated,status) SELECT ?,?,?,password_hash,'VOLUNTARIO',false,'ACTIVO' FROM users WHERE id=?",
                 userId,
+                name,
                 email,
                 volunteer);
         db.update(
@@ -3114,61 +3174,15 @@ class WorkflowTest {
         var absent = service(absenceStart, absenceStart.plusHours(20));
         fixtureEnrollment(absent, userId);
         maintenance.runMaintenance();
-        var user = new Client().login(email);
-        var admin = new Client().login("jefatura@demo.pe");
+        return new NetHoursVolunteer(userId, name, new Client().login(email), year);
+    }
+
+    /** Fija en 200 h las metas de formación y de graduados, y luego restaura la configuración. */
+    void withGraduationTargetsOf200Hours(Client admin, Scenario scenario) throws Exception {
         var settings = admin.ok("/administration", "GET", null);
         admin.ok("/administration", "PUT", Map.of("trainingHours", 200, "graduateHours", 200));
         try {
-            var progress = user.ok("/attendance/progress", "GET", null);
-            assertEquals(200, progress.get("progress").get("balance").asDouble());
-            assertTrue(progress.get("eligible_for_graduation").asBoolean());
-            assertEquals("ACUMULADO", progress.get("target_period").asText());
-            var first = user.ok("/attendance/year?year=" + year, "GET", null);
-            var second = user.ok("/attendance/year?year=" + (year + 1), "GET", null);
-            assertEquals(120, first.get("hours").asDouble());
-            assertEquals(80, second.get("hours").asDouble());
-            assertEquals(40, second.get("deductions").asDouble());
-            assertEquals(12, second.get("months").size());
-            try (var pdf =
-                    org.apache.pdfbox.Loader.loadPDF(
-                            user.pdf("/attendance/year/pdf?year=" + (year + 1)))) {
-                String text = new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
-                assertTrue(text.contains("80.0"));
-                assertTrue(text.contains((year + 1) + "-07"));
-            }
-            user.pdf("/attendance/hours/pdf?month=" + (year + 1) + "-07");
-            admin.pdf("/reports/annual/pdf?year=" + (year + 1));
-            assertEquals(
-                    403, user.request("/reports/annual?year=" + year, "GET", null).statusCode());
-            assertEquals(
-                    403,
-                    user.request("/reports/annual/pdf?year=" + year, "GET", null).statusCode());
-            admin.ok(
-                    "/users/" + userId,
-                    "PUT",
-                    Map.of(
-                            "role",
-                            "VOLUNTARIO",
-                            "graduated",
-                            true,
-                            "status",
-                            "ACTIVO",
-                            "comment",
-                            "Meta neta multianual comprobada"));
-            assertEquals(
-                    200,
-                    db.queryForObject(
-                            "SELECT net_hours FROM graduation_history WHERE user_id=?",
-                            Double.class,
-                            userId));
-            assertEquals(
-                    "ANUAL",
-                    user.ok("/attendance/progress", "GET", null).get("target_period").asText());
-            assertEquals(
-                    80,
-                    user.ok("/attendance/year?year=" + (year + 1), "GET", null)
-                            .get("hours")
-                            .asDouble());
+            scenario.run();
         } finally {
             if (!settings.get("training_hours").isNull()
                     && !settings.get("graduate_hours").isNull())
@@ -3181,6 +3195,105 @@ class WorkflowTest {
                                 "graduateHours",
                                 settings.get("graduate_hours").asDouble()));
         }
+    }
+
+    static String pdfText(byte[] bytes) throws Exception {
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(bytes)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf);
+        }
+    }
+
+    @Test
+    void trainingNetHoursCarryAcrossYearsIntoTheAccumulatedProgress() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        var admin = new Client().login("jefatura@demo.pe");
+        withGraduationTargetsOf200Hours(
+                admin,
+                () -> {
+                    var progress = trainee.client().ok("/attendance/progress", "GET", null);
+                    assertEquals(200, progress.get("progress").get("balance").asDouble());
+                    assertTrue(progress.get("eligible_for_graduation").asBoolean());
+                    assertEquals("ACUMULADO", progress.get("target_period").asText());
+                });
+    }
+
+    @Test
+    void annualHoursKeepTheNetBalanceOfEachYear() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        var user = trainee.client();
+        var first = user.ok("/attendance/year?year=" + trainee.year(), "GET", null);
+        var second = user.ok("/attendance/year?year=" + (trainee.year() + 1), "GET", null);
+        assertEquals(120, first.get("hours").asDouble());
+        assertEquals(80, second.get("hours").asDouble());
+        assertEquals(40, second.get("deductions").asDouble());
+        assertEquals(12, second.get("months").size());
+    }
+
+    @Test
+    void personalHourPdfsShowTheCarriedNetBalance() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        int year = trainee.year() + 1;
+        var user = trainee.client();
+        String annual = pdfText(user.pdf("/attendance/year/pdf?year=" + year));
+        assertTrue(annual.contains("80.0"));
+        assertTrue(annual.contains(year + "-07"));
+        String monthly = pdfText(user.pdf("/attendance/hours/pdf?month=" + year + "-07"));
+        assertTrue(monthly.contains("Deducciones: 40.0 h"));
+    }
+
+    @Test
+    void annualReportPdfShowsTheVolunteerNetBalanceOnlyToChiefs() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        int year = trainee.year() + 1;
+        var user = trainee.client();
+        var admin = new Client().login("jefatura@demo.pe");
+        String report = pdfText(admin.pdf("/reports/annual/pdf?year=" + year));
+        int start = report.indexOf(trainee.name());
+        assertTrue(start >= 0, trainee.name());
+        String section = report.substring(start, Math.min(report.length(), start + 300));
+        assertTrue(section.contains("80.0"), section);
+        assertEquals(403, user.request("/reports/annual?year=" + year, "GET", null).statusCode());
+        assertEquals(
+                403, user.request("/reports/annual/pdf?year=" + year, "GET", null).statusCode());
+    }
+
+    @Test
+    void graduationRecordsTheMultiYearNetBalanceAndSwitchesToTheAnnualTarget() throws Exception {
+        var trainee = trainingVolunteerWithNetHoursAcrossTwoYears();
+        var user = trainee.client();
+        var admin = new Client().login("jefatura@demo.pe");
+        withGraduationTargetsOf200Hours(
+                admin,
+                () -> {
+                    admin.ok(
+                            "/users/" + trainee.id(),
+                            "PUT",
+                            Map.of(
+                                    "role",
+                                    "VOLUNTARIO",
+                                    "graduated",
+                                    true,
+                                    "status",
+                                    "ACTIVO",
+                                    "comment",
+                                    "Meta neta multianual comprobada"));
+                    assertEquals(
+                            200,
+                            db.queryForObject(
+                                    "SELECT net_hours FROM graduation_history WHERE user_id=?",
+                                    Double.class,
+                                    trainee.id()));
+                    assertEquals(
+                            "ANUAL",
+                            user.ok("/attendance/progress", "GET", null)
+                                    .get("target_period")
+                                    .asText());
+                    assertEquals(
+                            80,
+                            user.ok("/attendance/year?year=" + (trainee.year() + 1), "GET", null)
+                                    .get("hours")
+                                    .asDouble());
+                });
     }
 
     @Test

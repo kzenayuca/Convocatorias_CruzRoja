@@ -6,7 +6,6 @@ import static org.mockito.Mockito.*;
 import java.time.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
-import pe.cruzroja.convocatorias.operations.domain.EnrollmentRepository;
 import pe.cruzroja.convocatorias.shared.application.*;
 
 class JustificationDeadlineTest {
@@ -62,20 +61,15 @@ class JustificationDeadlineTest {
                                         "kind",
                                         tardy ? "TARDANZA" : "AUSENCIA"));
                 var useCase =
-                        new AttendanceUseCases(
-                                new AttendanceUseCases.Repositories(
+                        new JustificationUseCases(
+                                new JustificationUseCases.Repositories(
                                         records,
-                                        mock(AttendanceReviewRepository.class),
                                         justifications,
-                                        mock(MonthlyReportRepository.class),
-                                        mock(AttendanceDirectoryRepository.class),
-                                        mock(EnrollmentRepository.class),
-                                        mock(CalloutRepository.class)),
+                                        mock(AttendanceDirectoryRepository.class)),
                                 workflow,
-                                mock(ServiceMaintenance.class),
                                 mock(MonthlyLedger.class),
-                                mock(GraduationSettings.class),
                                 mock(ImageInspector.class),
+                                mock(GraduationTracking.class),
                                 new UseCaseEnvironment(context, notifications));
                 var reason = new AttendanceUseCases.Reason("Motivo presentado a tiempo");
                 if (expired) {

@@ -20,9 +20,13 @@ Después de publicar se recarga el snapshot, en lugar de modificar una clave de 
 Los cupos y horarios propuestos se validan como `TeamCapacity` y `ServiceWindow`.
 La separación de lecturas y mantenimiento de DA-06 no se anticipa ni cambia su comportamiento.
 
+El listado conserva el sobre paginado de DA-07 (`items`, `page`, `size`, `totalItems`, `totalPages`).
+`CalloutPage<T>` mantiene los tipos de persistencia, aplicación y HTTP sin recuperar mapas.
+La presentación conserva las lecturas por lote y React conserva la invalidación por recurso de DA-08.
+
 Los historiales de códigos, responsables y fotos conservan su contrato anterior: no forman parte
-de la migración JSON de listado/detalle de #114. Las ramas de paginación y caché de otros integrantes
-deben conservar estos tipos al integrarse.
+de la migración JSON de listado/detalle de #114. Se integraron los cambios de paginación,
+caché y separación de asistencia del equipo sin recuperar los contratos genéricos.
 
 ## Regresión
 

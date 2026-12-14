@@ -200,39 +200,105 @@ public class UseCaseConfiguration {
     }
 
     @Bean
+    AttendanceBalances attendanceBalances(
+            MonthlyReportRepository reports,
+            AttendanceDirectoryRepository directory,
+            MonthlyLedger l,
+            ExecutionContext c) {
+        return new AttendanceBalances(reports, directory, l, c);
+    }
+
+    @Bean
+    GraduationTracking graduationTracking(
+            AttendanceBalances balances,
+            MonthlyReportRepository reports,
+            AttendanceDirectoryRepository directory,
+            GraduationSettings settings,
+            ExecutionContext c,
+            NotificationPublisher n) {
+        return new GraduationTracking(
+                balances, reports, directory, settings, new UseCaseEnvironment(c, n));
+    }
+
+    @Bean
     AttendanceUseCases attendance(
             AttendanceRecordRepository records,
             AttendanceReviewRepository reviews,
-            JustificationRepository justifications,
-            MonthlyReportRepository reports,
             AttendanceDirectoryRepository directory,
             EnrollmentRepository e,
             CalloutReadRepository callouts,
             CalloutWorkflow w,
-            ServiceMaintenance m,
             MonthlyLedger l,
-            GraduationSettings settings,
-            ImageInspector images,
+            GraduationTracking graduation,
             ExecutionContext c,
             NotificationPublisher n,
             PlatformTransactionManager tx) {
         return transactional(
                 new AttendanceUseCases(
                         new AttendanceUseCases.Repositories(
-                                records, reviews, justifications, reports, directory, e, callouts),
+                                records, reviews, directory, e, callouts),
                         w,
-                        m,
                         l,
-                        settings,
-                        images,
+                        graduation,
                         new UseCaseEnvironment(c, n)),
                 tx,
                 "mark",
                 "confirm",
                 "correction",
-                "rejectReview",
+                "rejectReview");
+    }
+
+    @Bean
+    JustificationUseCases justifications(
+            AttendanceRecordRepository records,
+            JustificationRepository justifications,
+            AttendanceDirectoryRepository directory,
+            CalloutWorkflow w,
+            MonthlyLedger l,
+            ImageInspector images,
+            GraduationTracking graduation,
+            ExecutionContext c,
+            NotificationPublisher n,
+            PlatformTransactionManager tx) {
+        return transactional(
+                new JustificationUseCases(
+                        new JustificationUseCases.Repositories(records, justifications, directory),
+                        w,
+                        l,
+                        images,
+                        graduation,
+                        new UseCaseEnvironment(c, n)),
+                tx,
                 "justify",
-                "resolve",
+                "resolve");
+    }
+
+    @Bean
+    AttendanceReportUseCases attendanceReports(
+            AttendanceBalances balances,
+            MonthlyReportRepository reports,
+            AttendanceDirectoryRepository directory,
+            MonthlyLedger l,
+            ExecutionContext c,
+            NotificationPublisher n) {
+        return new AttendanceReportUseCases(
+                balances, reports, directory, l, new UseCaseEnvironment(c, n));
+    }
+
+    @Bean
+    MonthlyClosureUseCases monthlyClosure(
+            AttendanceBalances balances,
+            MonthlyReportRepository reports,
+            AttendanceDirectoryRepository directory,
+            ServiceMaintenance m,
+            MonthlyLedger l,
+            ExecutionContext c,
+            NotificationPublisher n,
+            PlatformTransactionManager tx) {
+        return transactional(
+                new MonthlyClosureUseCases(
+                        balances, reports, directory, m, l, new UseCaseEnvironment(c, n)),
+                tx,
                 "approve");
     }
 

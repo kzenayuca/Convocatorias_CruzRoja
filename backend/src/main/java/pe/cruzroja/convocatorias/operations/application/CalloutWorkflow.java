@@ -22,6 +22,9 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
     private final CalloutEligibilityRepository eligibility;
     private final CalloutResponsibleRepository responsible;
     private final EnrollmentRepository enrollments;
+    private final CalloutFacts facts;
+    private final ExecutionContext context;
+    private final NotificationPublisher notifications;
 
     public CalloutWorkflow(
             CalloutRepository repository,
@@ -39,12 +42,47 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
             EnrollmentRepository enrollments,
             ExecutionContext context,
             NotificationPublisher notifications) {
+        this(
+                new Capabilities(repository, commands, eligibility, responsible, enrollments),
+                eligibility,
+                context,
+                notifications);
+    }
+
+    private record Capabilities(
+            CalloutReadRepository reads,
+            CalloutCommandRepository commands,
+            CalloutEligibilityRepository eligibility,
+            CalloutResponsibleRepository responsible,
+            EnrollmentRepository enrollments) {}
+
+    private CalloutWorkflow(
+            Capabilities capabilities,
+            CalloutFacts facts,
+            ExecutionContext context,
+            NotificationPublisher notifications) {
         super(context, notifications);
-        this.repository = repository;
-        this.commands = commands;
-        this.eligibility = eligibility;
-        this.responsible = responsible;
-        this.enrollments = enrollments;
+        this.repository = capabilities.reads();
+        this.commands = capabilities.commands();
+        this.eligibility = capabilities.eligibility();
+        this.responsible = capabilities.responsible();
+        this.enrollments = capabilities.enrollments();
+        this.facts = facts;
+        this.context = context;
+        this.notifications = notifications;
+    }
+
+    /** Mismas reglas evaluadas sobre lecturas ya cargadas, por ejemplo, por página. */
+    public CalloutWorkflow reading(CalloutFacts preloaded) {
+        return new CalloutWorkflow(
+                new Capabilities(repository, commands, eligibility, responsible, enrollments),
+                preloaded,
+                context,
+                notifications);
+    }
+
+    public CalloutWorkflow readingFor(List<CalloutView> callouts) {
+        return reading(PreloadedCalloutFacts.load(eligibility, callouts));
     }
 
     public CalloutView locked(UUID id) {
@@ -65,7 +103,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
                         capacity(c, GRADUADO),
                         capacity(c, RADIOPERADOR),
                         capacity(c, PILOTO)),
-                eligibility.members(c.id()));
+                facts.members(c.id()));
     }
 
     public boolean canEdit(CalloutView c) {
@@ -73,7 +111,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
                 || actor().graduated()
                         && actor().role().equals("VOLUNTARIO")
                         && actor().id().equals(c.responsibleId())
-                        && eligibility.members(c.id()).stream()
+                        && facts.members(c.id()).stream()
                                 .anyMatch(
                                         m ->
                                                 m.volunteer().equals(actor().id())
@@ -117,7 +155,7 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
                 + c.radioSlots()
                 + c.pilotSlots()
                 + (int)
-                        eligibility.members(c.id()).stream()
+                        facts.members(c.id()).stream()
                                 .filter(m -> m.position().equals(RESPONSABLE))
                                 .count();
     }
@@ -147,12 +185,12 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
                         c.openedAt(),
                         c.closedAt(),
                         capacity,
-                        eligibility.members(c.id()))
+                        facts.members(c.id()))
                 .fits();
     }
 
     public boolean canAdmit(CalloutView c, UUID user, String position, UUID replacing) {
-        return model(c).canAdmit(eligibility.participant(user).graduated(), position, replacing);
+        return model(c).canAdmit(facts.participant(user).graduated(), position, replacing);
     }
 
     public boolean complete(CalloutView c) {
@@ -162,8 +200,8 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
     public boolean qualified(CalloutView c, UUID user, String p) {
         return AVAILABLE_POSITIONS.contains(p)
                 && (Set.of(GRADUADO, FORMACION).contains(p) || capacity(c, p) > 0)
-                && eligibility.participant(user).qualified(p)
-                && eligibility.annualEligible(user, c.startAt().getYear());
+                && facts.participant(user).qualified(p)
+                && facts.annualEligible(user, c.startAt().getYear());
     }
 
     public boolean overlap(CalloutView c, UUID user) {

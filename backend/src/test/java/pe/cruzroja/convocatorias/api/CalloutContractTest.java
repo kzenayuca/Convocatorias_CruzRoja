@@ -68,7 +68,8 @@ class CalloutContractTest {
                         "PENDIENTE",
                         "PROGRAMADO");
         var cases = mock(ServicesUseCases.class);
-        when(cases.callouts(false)).thenReturn(List.of(details));
+        when(cases.callouts(any(ServicesUseCases.CalloutSearch.class)))
+                .thenReturn(CalloutPage.of(List.of(details), 0, 20, 1));
         when(cases.detail(ID)).thenReturn(details);
         var mvc =
                 MockMvcBuilders.standaloneSetup(new ServicesController(cases))
@@ -98,7 +99,7 @@ class CalloutContractTest {
                         .andReturn()
                         .getResponse()
                         .getContentAsString();
-        assertEquals(expectedJson, mapper.readTree(list).get(0));
+        assertEquals(expectedJson, mapper.readTree(list).get("items").get(0));
         assertEquals(expectedJson, mapper.readTree(detail));
     }
 

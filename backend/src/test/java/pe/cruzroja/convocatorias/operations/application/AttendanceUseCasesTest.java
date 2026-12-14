@@ -83,16 +83,12 @@ class AttendanceUseCasesTest {
                         new AttendanceUseCases.Repositories(
                                 attendanceRecords,
                                 attendanceReviews,
-                                mock(JustificationRepository.class),
-                                mock(MonthlyReportRepository.class),
                                 userDirectory,
                                 enrollments,
                                 mock(CalloutRepository.class)),
                         workflow,
-                        mock(ServiceMaintenance.class),
                         mock(MonthlyLedger.class),
-                        mock(GraduationSettings.class),
-                        mock(ImageInspector.class),
+                        mock(GraduationTracking.class),
                         new UseCaseEnvironment(context, notifications));
     }
 

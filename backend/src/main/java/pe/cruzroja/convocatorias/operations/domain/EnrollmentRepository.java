@@ -8,6 +8,9 @@ public interface EnrollmentRepository {
 
     List<Map<String, Object>> byUser(UUID callout, UUID user, boolean lock);
 
+    /** Inscripciones propias en varias convocatorias, agrupadas por convocatoria, sin bloqueo. */
+    Map<UUID, List<Map<String, Object>>> byUserInCallouts(Collection<UUID> callouts, UUID user);
+
     void lockVolunteer(UUID user);
 
     List<Map<String, Object>> candidates(UUID callout);
