@@ -67,6 +67,29 @@ class BrowserTest {
         element.click();
     }
 
+    /** Navegación SPA: no pierde el token en memoria al cambiar de pantalla. */
+    void visit(String path) {
+        ((JavascriptExecutor) browser)
+                .executeScript(
+                        "history.pushState({}, '', arguments[0]); window.dispatchEvent(new PopStateEvent('popstate'));",
+                        path);
+    }
+
+    /** Una recarga sí exige autenticarse de nuevo; después se retoma la pantalla. */
+    void refreshAndLogin(String email) {
+        String path = URI.create(browser.getCurrentUrl()).getPath();
+        browser.navigate().refresh();
+        var input =
+                wait.until(
+                        ExpectedConditions.visibilityOfElementLocated(
+                                By.cssSelector("input[type=email]")));
+        input.clear();
+        input.sendKeys(email);
+        click("Iniciar sesión");
+        wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".welcome")));
+        visit(path);
+    }
+
     @Test
     void volunteerCanLoginReadDetailsAndLogout() {
         click("Iniciar sesión");
@@ -105,7 +128,7 @@ class BrowserTest {
         wait.until(
                 ExpectedConditions.textToBePresentInElementLocated(
                         By.tagName("main"), "Guardado correctamente"));
-        browser.navigate().refresh();
+        refreshAndLogin("voluntario@demo.pe");
         wait.until(
                 ExpectedConditions.textToBePresentInElementLocated(
                         By.tagName("main"), "999888777"));
@@ -180,17 +203,16 @@ class BrowserTest {
                                         """
             const [path,method,body,done]=arguments;
             (async()=>{
-              const csrf=await fetch('/api/v1/auth/csrf').then(r=>r.json());
-              if(method==='POST' && path.endsWith('/assignments')) {
-                const users=await fetch('/api/v1/users').then(r=>r.json());
-                if(users.find(u=>u.id===body.userId)?.graduated) {
-                  const callout=await fetch('/api/v1'+path.replace('/assignments','')).then(r=>r.json());
-                  const annual=await fetch('/api/v1/users/'+body.userId+'/annual-enrollments',{method:'POST',headers:{'Content-Type':'application/json',[csrf.headerName]:csrf.token},body:JSON.stringify({year:Number(callout.start_at.slice(0,4))})});
-                  if(!annual.ok) { done({status:annual.status,data:await annual.text()}); return; }
-                }
-              }
-              const r=await fetch('/api/v1'+path,{method,headers:{'Content-Type':'application/json',[csrf.headerName]:csrf.token},body:JSON.stringify(body)});
-              const text=await r.text(); done({status:r.status,data:text?JSON.parse(text):null});
+               const {api}=await import('/src/api.ts');
+               if(method==='POST' && path.endsWith('/assignments')) {
+                 const users=await api('/users');
+                 if(users.find(u=>u.id===body.userId)?.graduated) {
+                   const callout=await api(path.replace('/assignments',''));
+                   await api('/users/'+body.userId+'/annual-enrollments','POST',{year:Number(callout.start_at.slice(0,4))});
+                 }
+               }
+               const data=await api(path,method,body);
+               done({status:200,data:data??null});
             })().catch(e=>done({status:0,data:e.message}));
             """,
                                         path,
@@ -272,7 +294,7 @@ class BrowserTest {
                         ((java.util.Map<?, ?>) request("/callouts", "POST", body).get("data"))
                                 .get("id"));
         request("/callouts/" + id + "/status", "POST", java.util.Map.of("status", "ABIERTA"));
-        browser.get(System.getProperty("e2e.url") + "/callouts/" + id);
+        visit("/callouts/" + id);
         wait.until(
                         ExpectedConditions.elementToBeClickable(
                                 By.xpath("//summary[text()='Inscribir directamente · jefatura']")))
@@ -310,7 +332,7 @@ class BrowserTest {
         wait.until(
                 ExpectedConditions.textToBePresentInElementLocated(
                         By.tagName("main"), "Meta: 120 h"));
-        browser.get(System.getProperty("e2e.url") + "/callouts/" + id);
+        visit("/callouts/" + id);
         wait.until(
                 ExpectedConditions.textToBePresentInElementLocated(
                         By.tagName("main"), "Tu inscripción: ACEPTADA"));
@@ -407,7 +429,7 @@ class BrowserTest {
                                 && d.findElement(By.tagName("main"))
                                         .getText()
                                         .contains("ACEPTADA"));
-        browser.navigate().refresh();
+        refreshAndLogin("voluntario@demo.pe");
         wait.until(ExpectedConditions.textToBePresentInElementLocated(By.tagName("main"), title));
         click("Mi programación");
         var dateInput =
@@ -695,7 +717,7 @@ class BrowserTest {
                 "POST",
                 java.util.Map.of(
                         "userId", maria, "position", "SOCORRISTA", "requirementsVerified", true));
-        browser.get(System.getProperty("e2e.url") + "/callouts/" + id);
+        visit("/callouts/" + id);
         wait.until(
                         ExpectedConditions.elementToBeClickable(
                                 By.xpath("//summary[text()='Asignar responsable · jefatura']")))
@@ -719,7 +741,7 @@ class BrowserTest {
         email.sendKeys("maria@demo.pe");
         click("Iniciar sesión");
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".welcome")));
-        browser.get(System.getProperty("e2e.url") + "/callouts/" + id);
+        visit("/callouts/" + id);
         wait.until(
                         ExpectedConditions.elementToBeClickable(
                                 By.xpath("//button[text()='Adjuntar foto']")))
@@ -737,7 +759,7 @@ class BrowserTest {
         email.sendKeys("jefatura@demo.pe");
         click("Iniciar sesión");
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".welcome")));
-        browser.get(System.getProperty("e2e.url") + "/callouts/" + id);
+        visit("/callouts/" + id);
         wait.until(
                         ExpectedConditions.elementToBeClickable(
                                 By.xpath("//summary[text()='Responsable asignado · jefatura']")))
@@ -757,7 +779,7 @@ class BrowserTest {
         email.sendKeys("maria@demo.pe");
         click("Iniciar sesión");
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".welcome")));
-        browser.get(System.getProperty("e2e.url") + "/callouts/" + id);
+        visit("/callouts/" + id);
         wait.until(
                 ExpectedConditions.textToBePresentInElementLocated(
                         By.tagName("main"), "Tu inscripción: ACEPTADA"));
@@ -835,7 +857,7 @@ class BrowserTest {
         assertTrue(browser.getCurrentUrl().contains("/callouts/"));
         assertEquals(title, browser.findElement(By.tagName("h1")).getText());
         assertEquals("Borrador", browser.findElement(draftStatus).getText());
-        browser.navigate().refresh();
+        refreshAndLogin("jefatura@demo.pe");
         wait.until(ExpectedConditions.textToBePresentInElementLocated(By.tagName("h1"), title));
         wait.until(ExpectedConditions.textToBePresentInElementLocated(draftStatus, "Borrador"));
         assertEquals(title, browser.findElement(By.tagName("h1")).getText());

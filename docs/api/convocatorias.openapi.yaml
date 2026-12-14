@@ -1,0 +1,3704 @@
+openapi: 3.0.1
+info:
+  title: Convocatorias · Cruz Roja Filial Arequipa
+  description: "Monolito modular. Autenticación Bearer JWT sin sesiones. Obtenga accessToken\
+    \ con POST /api/v1/auth/login y úselo en Authorize. El logout no revoca copias\
+    \ emitidas: vencen al expirar. Los horarios operativos se interpretan en America/Lima.\
+    \ Los objetos de respuesta dinámicos se describen como mapas; no se inventan propiedades\
+    \ que el controlador no declara."
+  version: 2.7.0
+servers:
+- url: http://localhost:8080
+  description: Backend local
+security:
+- BearerAuth: []
+paths:
+  /api/v1/users/{id}:
+    put:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Revisar estado y habilitaciones de una cuenta
+      operationId: review
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Review"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/profile/phone:
+    put:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Actualizar mi teléfono
+      description: Respuesta 200 sin cuerpo; consultar GET /profile para verificar
+        el cambio.
+      operationId: phone
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Phone"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Consultar detalle de una convocatoria
+      operationId: detail_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    put:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Editar una convocatoria
+      operationId: edit
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.web.ServicesController$CalloutRequest"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/responsible:
+    put:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Asignar responsable de una convocatoria
+      operationId: responsible
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.ResponsibleManagement$Responsible"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/administration:
+    get:
+      tags:
+      - Administración · Configuración institucional
+      summary: Consultar metas institucionales
+      description: "Solo jefatura. Devuelve training_hours, graduate_hours y updated_at."
+      operationId: settings
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    put:
+      tags:
+      - Administración · Configuración institucional
+      summary: Actualizar metas institucionales
+      description: "Solo jefatura. Ambas metas son obligatorias, entre 0.01 y 100000\
+        \ y con hasta dos decimales. Responde 200 sin cuerpo."
+      operationId: update
+      requestBody:
+        content:
+          application/json:
+            schema:
+              required:
+              - trainingHours
+              - graduateHours
+              type: object
+              properties:
+                trainingHours:
+                  multipleOf: 0.01
+                  maximum: 100000
+                  minimum: 0.01
+                  type: number
+                graduateHours:
+                  multipleOf: 0.01
+                  maximum: 100000
+                  minimum: 0.01
+                  type: number
+              description: Metas mayores a cero; el JSON debe expresar cada valor
+                con máximo dos decimales.
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/users/{id}/changes:
+    post:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Resolver una solicitud de cambio de perfil
+      operationId: resolveProfile
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Decision"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/users/{id}/annual-enrollments:
+    get:
+      tags:
+      - Membresía · Ciclo anual
+      summary: Consultar el ciclo anual de una cuenta
+      operationId: detail
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentDetail"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      tags:
+      - Membresía · Ciclo anual
+      summary: Registrar el ciclo anual de una cuenta
+      operationId: registerUser
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentUseCases$Request"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/reports/approve:
+    post:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Aprobar cierre mensual
+      operationId: approve
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/profile/changes:
+    get:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Consultar mis solicitudes de cambio
+      operationId: profileRequests
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.ProfileChangeRequest"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Solicitar cambios de datos personales
+      operationId: change
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Profile"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/profile/annual-enrollments:
+    get:
+      tags:
+      - Membresía · Ciclo anual
+      summary: Consultar mi ciclo anual
+      operationId: mine
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentDetail"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      tags:
+      - Membresía · Ciclo anual
+      summary: Registrar mi ciclo anual
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentUseCases$Request"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/notifications/{id}/read:
+    post:
+      tags:
+      - Comunicaciones · Notificaciones y comunicados
+      summary: Marcar una notificación como leída
+      operationId: read
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/materials/{id}/handover:
+    post:
+      tags:
+      - Operaciones · Materiales
+      summary: Registrar recepción o devolución de materiales
+      operationId: handover
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.MaterialsUseCases$Handover"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/justifications/{id}/resolve:
+    post:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Resolver una justificación de asistencia
+      operationId: resolve
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Resolution"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/justifications/{id}/replacement-resolution:
+    post:
+      tags:
+      - Operaciones · Justificaciones y reemplazos
+      summary: Resolver una solicitud de reemplazo
+      operationId: resolve_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.ReplacementUseCases$Resolution"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/enrollments/{id}/review:
+    post:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Revisar una inscripción
+      operationId: review_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.ServicesUseCases$Review"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/enrollments/{id}/mark:
+    post:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Registrar una marca de asistencia
+      operationId: mark
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Mark"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/enrollments/{id}/correction:
+    post:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Solicitar corrección de asistencia
+      operationId: correction
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Reason"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/enrollments/{id}/cancel-request:
+    post:
+      tags:
+      - Operaciones · Justificaciones y reemplazos
+      summary: Solicitar cancelación o reemplazo
+      description: Acepta JSON o formulario multipart con evidencia JPG/PNG opcional
+        de máximo 10 MB.
+      operationId: submitFile_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reason
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: proposedReplacementName
+        in: query
+        required: false
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.ReplacementUseCases$Request"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                  format: uuid
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Listar convocatorias con paginación y filtros
+      description: "La visibilidad depende del rol, habilitación, ciclo anual y horario.\
+        \ Los estados del filtro son valores del dominio, no etiquetas de presentació\
+        n."
+      operationId: callouts
+      parameters:
+      - name: history
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      - name: page
+        in: query
+        description: Página desde cero.
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        description: Tamaño de página entre 1 y 100.
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: statuses
+        in: query
+        required: false
+        schema:
+          type: array
+          items:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.CalloutPage"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Crear un borrador de convocatoria
+      description: Solo jefatura. Devuelve el id generado.
+      operationId: create
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.web.ServicesController$CalloutRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                  format: uuid
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/status:
+    post:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Cambiar el estado de una convocatoria
+      operationId: status
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.web.ServicesController$StatusRequest"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/responsible/change:
+    post:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Cambiar o retirar al responsable con auditoría
+      operationId: changeResponsible
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.ResponsibleManagement$ResponsibleChange"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/photo:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Obtener foto privada del equipo
+      operationId: photo_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Archivo privado; requiere Bearer y permisos del recurso.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Adjuntar foto del equipo
+      description: Archivo JPG/PNG de máximo 10 MB; requiere permisos sobre la convocatoria.
+      operationId: photo
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              required:
+              - file
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/operation:
+    post:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Registrar una acción operativa
+      operationId: operation
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.web.ServicesController$OperationRequest"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/materials:
+    get:
+      tags:
+      - Operaciones · Materiales
+      summary: Consultar materiales solicitados para una convocatoria
+      operationId: list
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      tags:
+      - Operaciones · Materiales
+      summary: Solicitar materiales para una convocatoria
+      operationId: request
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.MaterialsUseCases$Material"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/enrollments:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Consultar inscripciones de una convocatoria
+      operationId: applicants
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    post:
+      tags:
+      - Operaciones · Inscripción y asignación
+      summary: Inscribirme en una convocatoria
+      description: "Valida requisitos, habilitación, cupos y cruces de horario."
+      operationId: enroll
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.EnrollmentUseCases$EnrollmentRequest"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/assignments:
+    post:
+      tags:
+      - Operaciones · Inscripción y asignación
+      summary: Asignar directamente un voluntario
+      description: Solo jefatura; requiere verificar los requisitos.
+      operationId: assign
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.EnrollmentUseCases$Assignment"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/auth/register:
+    post:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Solicitar una cuenta
+      description: Público. La solicitud queda pendiente de revisión; no emite JWT
+        ni activa la cuenta.
+      operationId: register_1
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Registration"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.RegistrationReceipt"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+      security: []
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - Membresía · Autenticación
+      summary: Cerrar acceso en el cliente
+      description: El cliente debe descartar el token. No revoca copias emitidas;
+        siguen válidas hasta su vencimiento.
+      operationId: logout
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/auth/login:
+    post:
+      tags:
+      - Membresía · Autenticación
+      summary: Iniciar sesión y obtener un JWT
+      description: "Público. Devuelve accessToken, tokenType, expiresIn y user; no\
+        \ crea sesión ni requiere CSRF."
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.infrastructure.security.AuthController$LoginRequest"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.infrastructure.security.AuthController$LoginResponse"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: Credenciales incorrectas o cuenta no activa.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+      security: []
+  /api/v1/attendance/{id}/justifications:
+    post:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Justificar una asistencia
+      description: Acepta JSON o multipart con evidencia JPG/PNG opcional de máximo
+        10 MB.
+      operationId: justifyFile_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reason
+        in: query
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Reason"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/attendance/{id}/confirm:
+    post:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Confirmar asistencia
+      operationId: confirm
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Confirmation"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/attendance-reviews/{id}/resolve:
+    post:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Resolver una revisión de asistencia
+      operationId: rejectReview
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Resolution"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/announcements:
+    post:
+      tags:
+      - Comunicaciones · Notificaciones y comunicados
+      summary: Publicar un comunicado
+      description: Solo jefatura.
+      operationId: publish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/pe.cruzroja.convocatorias.communications.domain.Announcement"
+        required: true
+      responses:
+        "200":
+          description: Operación completada; cuerpo vacío.
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/users:
+    get:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Consultar cuentas
+      description: Solo jefatura puede consultar los datos personales de las cuentas.
+      operationId: users
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.VolunteerProfile"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/users/{id}/graduation-progress:
+    get:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Consultar progreso de graduación de una cuenta
+      operationId: graduation
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.shared.application.GraduationEligibility$Assessment"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/users/changes:
+    get:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Consultar cambios de perfil pendientes
+      operationId: changes
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.PendingProfileChange"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/service-codes:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Consultar códigos de servicio
+      operationId: codes
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/schedule:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Consultar programación diaria
+      operationId: schedule
+      parameters:
+      - name: date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/schedule/pdf:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Descargar programación diaria en PDF
+      operationId: pdf
+      parameters:
+      - name: date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        "200":
+          description: Archivo privado; requiere Bearer y permisos del recurso.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/reports:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar reporte mensual de horas
+      operationId: reports
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/reports/status:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar estado del cierre mensual
+      operationId: status_1
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/reports/pdf:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Descargar reporte mensual en PDF
+      operationId: pdf_1
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Archivo privado; requiere Bearer y permisos del recurso.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/reports/annual:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar reporte anual
+      operationId: annual
+      parameters:
+      - name: year
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/reports/annual/pdf:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Descargar reporte anual en PDF
+      operationId: annualPdf
+      parameters:
+      - name: year
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          description: Archivo privado; requiere Bearer y permisos del recurso.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/profile:
+    get:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Consultar mi perfil
+      operationId: profile
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.VolunteerProfile"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/profile/photos:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Consultar convocatorias con fotos visibles en mi perfil
+      operationId: photos
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/profile-requests/{id}:
+    get:
+      tags:
+      - Membresía · Cuentas y perfil
+      summary: Consultar una solicitud de cambio
+      operationId: profileRequest
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.ProfileChangeRequest"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/notifications:
+    get:
+      tags:
+      - Comunicaciones · Notificaciones y comunicados
+      summary: Consultar mis notificaciones y comunicados visibles
+      operationId: notices
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/pe.cruzroja.convocatorias.communications.web.NotificationResponse"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/material-catalog:
+    get:
+      tags:
+      - Operaciones · Materiales
+      summary: Consultar catálogo de materiales
+      operationId: catalog
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/justifications:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar justificaciones visibles para mi cuenta
+      operationId: justifications
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/justifications/{id}:
+    get:
+      tags:
+      - Operaciones · Justificaciones y reemplazos
+      summary: Consultar una justificación visible para mi cuenta
+      operationId: detail_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/justifications/{id}/replacement-candidates:
+    get:
+      tags:
+      - Operaciones · Justificaciones y reemplazos
+      summary: Consultar candidatos a reemplazo
+      operationId: candidates
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/justifications/{id}/evidence:
+    get:
+      tags:
+      - Operaciones · Justificaciones y reemplazos
+      summary: Obtener evidencia privada de una justificación
+      operationId: evidence
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Archivo privado; requiere Bearer y permisos del recurso.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/health:
+    get:
+      tags:
+      - Sistema · Salud
+      summary: Comprobar disponibilidad de la API
+      description: Público. No comprueba por sí solo la disponibilidad de PostgreSQL.
+      operationId: health
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+      security: []
+  /api/v1/enrollments:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Consultar mis inscripciones
+      operationId: mine_1
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/responsible/history:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Consultar historial de responsables
+      operationId: history
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/responsible-candidates:
+    get:
+      tags:
+      - Operaciones · Convocatorias
+      summary: Consultar candidatos a responsable
+      operationId: candidates_1
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/materials/pdf:
+    get:
+      tags:
+      - Operaciones · Materiales
+      summary: Descargar solicitud de materiales en PDF
+      operationId: pdf_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Archivo privado; requiere Bearer y permisos del recurso.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/attendance:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar asistencia del equipo
+      operationId: team
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/callouts/{id}/assignment-candidates:
+    get:
+      tags:
+      - Operaciones · Inscripción y asignación
+      summary: Consultar candidatos para asignación directa
+      operationId: candidates_2
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: position
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/auth/me:
+    get:
+      tags:
+      - Membresía · Autenticación
+      summary: Consultar la cuenta autenticada
+      description: "Requiere Bearer; devuelve los datos y permisos actuales, sin contraseñ\
+        a."
+      operationId: me
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.infrastructure.security.AuthController$SessionResponse"
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/attendance:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar mi asistencia
+      operationId: mine_2
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties:
+                    type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/attendance/year:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar mis horas del año
+      operationId: personalYear
+      parameters:
+      - name: year
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/attendance/year/pdf:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Descargar mis horas anuales en PDF
+      operationId: personalYearPdf
+      parameters:
+      - name: year
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        "200":
+          description: Archivo privado; requiere Bearer y permisos del recurso.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/attendance/progress:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar mi progreso de graduación
+      operationId: progress
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/attendance/hours:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar mis horas del mes
+      operationId: hours
+      parameters:
+      - name: month
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/attendance/hours/pdf:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Descargar mis horas mensuales en PDF
+      operationId: personalMonthPdf
+      parameters:
+      - name: month
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        "200":
+          description: Archivo privado; requiere Bearer y permisos del recurso.
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+  /api/v1/attendance-reviews/{id}:
+    get:
+      tags:
+      - "Operaciones · Asistencia, horas y reportes"
+      summary: Consultar una solicitud de revisión de asistencia
+      operationId: reviewRequest
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: OK
+          content:
+            '*/*':
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+        "400":
+          description: Datos o formato no válidos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "401":
+          description: "Bearer ausente, inválido, expirado o cuenta inactiva."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "403":
+          description: Cuenta sin permisos para esta operación.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "404":
+          description: Recurso no encontrado o no visible para la cuenta.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+components:
+  schemas:
+    ApiError:
+      required:
+      - mensaje
+      type: object
+      properties:
+        mensaje:
+          type: string
+          description: Descripción del error.
+    pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Review:
+      type: object
+      properties:
+        role:
+          type: string
+        graduated:
+          type: boolean
+        status:
+          type: string
+        comment:
+          type: string
+        radioQualified:
+          type: boolean
+        pilotQualified:
+          type: boolean
+    pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Phone:
+      type: object
+      properties:
+        phone:
+          type: string
+    pe.cruzroja.convocatorias.operations.web.ServicesController$CalloutRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        deadline:
+          type: string
+          format: date-time
+        location:
+          type: string
+        requirements:
+          type: string
+        totalVolunteers:
+          type: integer
+          format: int32
+        radioSlots:
+          type: integer
+          format: int32
+        pilotSlots:
+          type: integer
+          format: int32
+        kind:
+          type: string
+        area:
+          type: string
+        code:
+          type: string
+        serviceType:
+          type: string
+        graduateSlots:
+          type: integer
+          format: int32
+        category:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.ResponsibleManagement$Responsible:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+    pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Decision:
+      type: object
+      properties:
+        approved:
+          type: boolean
+        comment:
+          type: string
+        requestId:
+          type: string
+          format: uuid
+    pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentUseCases$Request:
+      type: object
+      properties:
+        year:
+          type: integer
+          format: int32
+    pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Profile:
+      type: object
+      properties:
+        name:
+          type: string
+        surnames:
+          type: string
+        email:
+          type: string
+        document:
+          type: string
+        occupation:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.MaterialsUseCases$Handover:
+      type: object
+      properties:
+        action:
+          type: string
+        quantity:
+          type: integer
+          format: int32
+        observations:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Resolution:
+      type: object
+      properties:
+        approved:
+          type: boolean
+        comment:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.ReplacementUseCases$Resolution:
+      type: object
+      properties:
+        approved:
+          type: boolean
+        comment:
+          type: string
+        replacementUserId:
+          type: string
+          format: uuid
+        requirementsVerified:
+          type: boolean
+    pe.cruzroja.convocatorias.operations.application.ServicesUseCases$Review:
+      type: object
+      properties:
+        approved:
+          type: boolean
+        comment:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Mark:
+      type: object
+      properties:
+        action:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Reason:
+      type: object
+      properties:
+        reason:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.ReplacementUseCases$Request:
+      type: object
+      properties:
+        reason:
+          type: string
+        proposedReplacementName:
+          type: string
+    pe.cruzroja.convocatorias.operations.web.ServicesController$StatusRequest:
+      type: object
+      properties:
+        status:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.ResponsibleManagement$ResponsibleChange:
+      type: object
+      properties:
+        expectedResponsibleId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+    pe.cruzroja.convocatorias.operations.web.ServicesController$OperationRequest:
+      type: object
+      properties:
+        action:
+          type: string
+        observations:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.MaterialsUseCases$Material:
+      type: object
+      properties:
+        materialId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        quantity:
+          type: integer
+          format: int32
+        details:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.EnrollmentUseCases$EnrollmentRequest:
+      type: object
+      properties:
+        requirementsAccepted:
+          type: boolean
+        position:
+          type: string
+        replacementFor:
+          type: string
+          format: uuid
+    pe.cruzroja.convocatorias.operations.application.EnrollmentUseCases$Assignment:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        position:
+          type: string
+        requirementsVerified:
+          type: boolean
+    pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Registration:
+      type: object
+      properties:
+        profile:
+          $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AccountsUseCases$Profile"
+        password:
+          type: string
+        phone:
+          type: string
+    pe.cruzroja.convocatorias.membership.application.RegistrationReceipt:
+      type: object
+      properties:
+        mensaje:
+          type: string
+    pe.cruzroja.convocatorias.membership.infrastructure.security.AuthController$LoginRequest:
+      required:
+      - email
+      - password
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+          format: password
+          writeOnly: true
+    pe.cruzroja.convocatorias.membership.infrastructure.security.AuthController$LoginResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        tokenType:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+        user:
+          $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.infrastructure.security.AuthController$SessionResponse"
+    pe.cruzroja.convocatorias.membership.infrastructure.security.AuthController$SessionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+        graduated:
+          type: boolean
+    pe.cruzroja.convocatorias.operations.application.AttendanceUseCases$Confirmation:
+      type: object
+      properties:
+        checkIn:
+          type: string
+          format: date-time
+        checkOut:
+          type: string
+          format: date-time
+        hours:
+          type: number
+          format: double
+        observations:
+          type: string
+    pe.cruzroja.convocatorias.communications.domain.Announcement:
+      type: object
+      properties:
+        title:
+          type: string
+        body:
+          type: string
+        audience:
+          type: string
+    pe.cruzroja.convocatorias.membership.application.VolunteerProfile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        surnames:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+        graduated:
+          type: boolean
+        status:
+          type: string
+        occupation:
+          type: string
+        review_comment:
+          type: string
+        document:
+          type: string
+        phone:
+          type: string
+        availability:
+          type: string
+        radio_qualified:
+          type: boolean
+        pilot_qualified:
+          type: boolean
+    pe.cruzroja.convocatorias.shared.application.GraduationEligibility$Assessment:
+      type: object
+      properties:
+        balance:
+          type: number
+          format: double
+        target:
+          type: number
+          format: double
+    pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentDetail:
+      type: object
+      properties:
+        applicable:
+          type: boolean
+        current_year:
+          type: integer
+          format: int32
+        enrollments:
+          type: array
+          items:
+            $ref: "#/components/schemas/pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentSummary"
+    pe.cruzroja.convocatorias.membership.application.AnnualEnrollmentSummary:
+      type: object
+      properties:
+        year:
+          type: integer
+          format: int32
+        registered_at:
+          type: string
+          format: date-time
+        registered_by:
+          type: string
+          format: uuid
+        source:
+          type: string
+    pe.cruzroja.convocatorias.membership.application.PendingProfileChange:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        surnames:
+          type: string
+        email:
+          type: string
+        document:
+          type: string
+        occupation:
+          type: string
+        submitted_at:
+          type: string
+          format: date-time
+        request_id:
+          type: string
+          format: uuid
+    pe.cruzroja.convocatorias.membership.application.ProfileChangeRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        surnames:
+          type: string
+        email:
+          type: string
+        document:
+          type: string
+        occupation:
+          type: string
+        submitted_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+        resolution_comment:
+          type: string
+        resolved_by:
+          type: string
+          format: uuid
+        resolved_at:
+          type: string
+          format: date-time
+        resolved_name:
+          type: string
+    pe.cruzroja.convocatorias.communications.web.NotificationResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        message:
+          type: string
+        link:
+          type: string
+        recipient_id:
+          type: string
+          format: uuid
+        is_read:
+          type: boolean
+        read_at:
+          type: string
+          format: date-time
+        event_key:
+          type: string
+    pe.cruzroja.convocatorias.operations.application.CalloutPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties:
+              type: object
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalItems:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
+  securitySchemes:
+    BearerAuth:
+      type: http
+      description: "Solo el JWT, sin escribir el prefijo Bearer."
+      scheme: bearer
+      bearerFormat: JWT
