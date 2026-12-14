@@ -48,7 +48,7 @@ public class MonthlyClosureUseCases extends UseCaseSupport {
         return row;
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void approve(String month) {
         require(chief(), "Solo jefatura aprueba el reporte mensual.");
         var parsed = YearMonth.parse(month);

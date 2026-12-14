@@ -95,7 +95,7 @@ public class AccountsUseCases extends UseCaseSupport {
         }
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public RegistrationReceipt register(Registration registration) {
         UUID volunteerId = UUID.randomUUID();
         repository.register(volunteerId, registration, passwords.encode(registration.password()));
@@ -121,12 +121,12 @@ public class AccountsUseCases extends UseCaseSupport {
         return repository.profile(actor().id());
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void phone(Phone phoneUpdate) {
         repository.phone(actor().id(), phoneUpdate.phone());
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void change(Profile proposedProfile) {
         repository.lock(actor().id());
         valid(
@@ -180,7 +180,7 @@ public class AccountsUseCases extends UseCaseSupport {
         return graduation.assess(volunteerId);
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void resolveProfile(UUID volunteerId, Decision decision) {
         require(chief(), "Solo jefatura revisa cambios de perfil.");
         var pendingChange = repository.lockChange(volunteerId);
@@ -201,7 +201,7 @@ public class AccountsUseCases extends UseCaseSupport {
                 "/profile?request=" + requestId);
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void review(UUID volunteerId, Review review) {
         require(chief(), "Solo jefatura administra cuentas.");
         var volunteer =

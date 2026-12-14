@@ -203,7 +203,7 @@ public class ServicesUseCases extends UseCaseSupport {
         return generated;
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public Map<String, UUID> create(Callout r) {
         require(chief(), "No puedes crear convocatorias.");
         r.window().validatePlanning(now());
@@ -215,7 +215,7 @@ public class ServicesUseCases extends UseCaseSupport {
         return Map.of("id", id);
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void edit(UUID id, Callout r) {
         var c = workflow.locked(id);
         workflow.editPermission(c);
@@ -288,7 +288,7 @@ public class ServicesUseCases extends UseCaseSupport {
                         + r.window().start());
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void status(UUID id, Status r) {
         var c = workflow.locked(id);
         workflow.editPermission(c);
@@ -322,12 +322,12 @@ public class ServicesUseCases extends UseCaseSupport {
         }
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void enroll(UUID id, EnrollmentUseCases.EnrollmentRequest r) {
         registration.enroll(id, r);
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void assign(UUID id, EnrollmentUseCases.Assignment r) {
         registration.assign(id, r);
     }
@@ -347,7 +347,7 @@ public class ServicesUseCases extends UseCaseSupport {
         return rows;
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void review(UUID id, Review r) {
         var initial = enrollments.find(id, false);
         var c = workflow.locked(id(initial, "callout_id"));
@@ -408,7 +408,7 @@ public class ServicesUseCases extends UseCaseSupport {
                 "/services?enrollment=" + id);
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void operation(UUID id, Operation r) {
         var c = workflow.locked(id);
         workflow.operationPermission(c);
@@ -416,7 +416,7 @@ public class ServicesUseCases extends UseCaseSupport {
         repository.operation(id, r.action(), r.observations(), now());
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void photo(UUID id, byte[] bytes) {
         var c = workflow.locked(id);
         workflow.operationPermission(c);
@@ -441,12 +441,12 @@ public class ServicesUseCases extends UseCaseSupport {
         return responsibleManagement.candidates(id);
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void responsible(UUID id, ResponsibleManagement.Responsible r) {
         responsibleManagement.assign(id, r);
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void changeResponsible(UUID id, ResponsibleManagement.ResponsibleChange r) {
         responsibleManagement.change(id, r);
     }

@@ -41,7 +41,7 @@ public class AnnualEnrollmentUseCases extends UseCaseSupport {
                 repository.list(user));
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void register(UUID user, Request r) {
         require(
                 chief() || actor().id().equals(user),

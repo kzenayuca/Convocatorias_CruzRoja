@@ -1,10 +1,11 @@
 package pe.cruzroja.convocatorias.bootstrap;
 
+import java.lang.reflect.Method;
 import java.time.*;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.context.annotation.*;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.*;
 import pe.cruzroja.convocatorias.administration.application.*;
 import pe.cruzroja.convocatorias.administration.domain.AdministrationRepository;
@@ -319,12 +320,19 @@ public class UseCaseConfiguration {
     private static <T> T transactional(T target, PlatformTransactionManager manager) {
         var interceptor = new TransactionInterceptor();
         interceptor.setTransactionManager(manager);
-        interceptor.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
+        interceptor.setTransactionAttributeSource(UseCaseConfiguration::transactionAttribute);
         var proxy = new ProxyFactory(target);
         proxy.setProxyTargetClass(true);
         proxy.addAdvice(interceptor);
         @SuppressWarnings("unchecked")
         T result = (T) proxy.getProxy();
         return result;
+    }
+
+    private static TransactionAttribute transactionAttribute(Method method, Class<?> targetClass) {
+        var implementationMethod = AopUtils.getMostSpecificMethod(method, targetClass);
+        return implementationMethod.isAnnotationPresent(WriteTransaction.class)
+                ? new RuleBasedTransactionAttribute()
+                : null;
     }
 }

@@ -29,7 +29,7 @@ public class ServiceMaintenance extends UseCaseSupport {
         this.ledger = ledger;
     }
 
-    @org.springframework.transaction.annotation.Transactional
+    @pe.cruzroja.convocatorias.shared.application.WriteTransaction
     public void runMaintenance() {
         for (var callout : repository.lockDue(now())) refreshCallout(callout);
         preparePreviousMonth();
