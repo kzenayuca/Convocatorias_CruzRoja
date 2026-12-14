@@ -52,6 +52,7 @@ public class MaterialsUseCases extends UseCaseSupport {
         return repository.list(id);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void request(UUID id, Material r) {
         var c = workflow.locked(id);
         workflow.operationPermission(c);
@@ -65,6 +66,7 @@ public class MaterialsUseCases extends UseCaseSupport {
                 r.materialId() == null ? r.name() : repository.name(r.materialId()));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void handover(UUID id, Handover r) {
         var initial = repository.find(id, false);
         var c = workflow.locked(id(initial, "callout_id"));

@@ -21,10 +21,12 @@ public class NoticesUseCases extends UseCaseSupport {
         return repository.notices(actor().id());
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void read(UUID id) {
         repository.read(id, actor().id(), now());
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void publish(Announcement r) {
         require(chief(), "Solo jefatura publica comunicados.");
         repository.save(UUID.randomUUID(), r, actor().id());

@@ -64,6 +64,7 @@ public class ReplacementUseCases extends UseCaseSupport {
         }
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public Map<String, UUID> submit(UUID enrollmentId, Request request, byte[] evidenceImage) {
         require(!chief(), "Jefatura no ocupa plazas de voluntario.");
         var initial = enrollments.find(enrollmentId, false);
@@ -223,6 +224,7 @@ public class ReplacementUseCases extends UseCaseSupport {
                 && workflow.canAdmit(callout, user, position, id(enrollment, VOLUNTEER_ID));
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void resolve(UUID requestId, Resolution resolution) {
         require(chief(), "Solo Jefatura asigna reemplazos y resuelve justificaciones.");
         var initial = justificationRecords.justification(requestId, false);

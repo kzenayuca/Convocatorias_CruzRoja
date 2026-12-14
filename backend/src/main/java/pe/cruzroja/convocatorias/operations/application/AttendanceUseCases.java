@@ -111,6 +111,7 @@ public class AttendanceUseCases extends UseCaseSupport {
         return records(null, calloutId);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void mark(UUID enrollmentId, Mark request) {
         var enrollment = ownEnrollment(enrollmentId, "Solo puedes marcar tu asistencia.");
         var callout = services.locked(id(enrollment, CALLOUT_ID));
@@ -181,6 +182,7 @@ public class AttendanceUseCases extends UseCaseSupport {
                     "Registra primero tu entrada; la salida no puede repetirse.");
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void confirm(UUID attendanceId, Confirmation request) {
         var attendance = attendanceRecords.find(attendanceId, false);
         var callout = services.locked(id(attendance, CALLOUT_ID));
@@ -240,6 +242,7 @@ public class AttendanceUseCases extends UseCaseSupport {
         return anyApproved;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void correction(UUID enrollmentId, Reason request) {
         var enrollment = ownEnrollment(enrollmentId, "Solo puedes solicitar revisión propia.");
         var callout = services.locked(id(enrollment, CALLOUT_ID));
@@ -291,6 +294,7 @@ public class AttendanceUseCases extends UseCaseSupport {
         return review;
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void rejectReview(UUID reviewId, Resolution resolution) {
         var initial = attendanceReviews.review(reviewId, false);
         var callout = services.locked(id(initial, CALLOUT_ID));

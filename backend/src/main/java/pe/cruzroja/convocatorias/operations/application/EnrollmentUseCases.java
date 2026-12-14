@@ -49,10 +49,12 @@ public class EnrollmentUseCases extends UseCaseSupport {
         }
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void enroll(UUID id, EnrollmentRequest request) {
         enrollFor(id, actor().id(), request, false);
     }
 
+    @org.springframework.transaction.annotation.Transactional
     public void assign(UUID id, Assignment request) {
         require(chief(), "Solo jefatura puede inscribir directamente a otra persona.");
         valid(
