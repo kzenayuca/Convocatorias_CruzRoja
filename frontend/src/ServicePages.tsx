@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, changed, date, delay, localInput, manager, Row, Session, useData } from './api';
+import { api, date, delay, localInput, manager, Row, Session, useData } from './api';
 import { Action, DataForm, ErrorNotice, Field, PdfDownload, saveSucceeded, useRequestFocus } from './components';
 import { AnnualEnrollmentPanel } from './AnnualPages';
 import { categoryLabel, categoryNames, formatHours, positionNames, statusLabel } from './callouts/calloutLabels';
@@ -444,7 +444,6 @@ function AssignmentPanel({ id, requirements }: Readonly<{ id: string; requiremen
       setVerified(false);
       setSuccess(ASSIGNMENT_CONFIRMED);
       saveSucceeded(form, ASSIGNMENT_CONFIRMED);
-      changed();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -620,7 +619,6 @@ function PhotoForm({ id, onSaved }: Readonly<{ id: string; onSaved: () => void }
       await uploadTeamPhoto(id, file);
       saveSucceeded(form, PHOTO_SAVED);
       onSaved();
-      changed();
       setMessage(PHOTO_SAVED);
     } catch (e) {
       setMessage((e as Error).message);

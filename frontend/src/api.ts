@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { affectedBy } from './data/invalidation';
+import { createQueryCache } from './data/queryCache';
 
 export type Row = Record<string, any>;
 export type Session = { id: string; name: string; email: string; role: string; graduated: boolean };
@@ -18,37 +19,27 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown)
   if (path === '/auth/login' || path === '/auth/logout') csrf = undefined;
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    if (response.status === 401 && path !== '/auth/login') { csrf = undefined; globalThis.dispatchEvent(new Event('session-expired')); }
+    if (response.status === 401 && path !== '/auth/login') { csrf = undefined; queries.clear(); globalThis.dispatchEvent(new Event('session-expired')); }
     throw new Error(data.mensaje || (response.status === 403 ? 'No tienes permiso o tu sesión cambió. Recarga la página.' : 'No se pudo completar la operación.'));
   }
   const text = await response.text();
+  // Cada escritura exitosa invalida solo las lecturas que afecta (ver data/invalidation.ts).
+  if (method !== 'GET') queries.invalidate(affectedBy(method, path));
   return text ? JSON.parse(text) : undefined as T;
 }
 
+/** Lecturas compartidas: una petición por ruta aunque varios componentes la usen. */
+export const queries = createQueryCache(path => api(path));
+
+/**
+ * Lee una ruta desde la caché compartida. `loading` solo es verdadero mientras no hay datos de esa
+ * ruta: los refrescos posteriores conservan lo mostrado y no producen recargas visibles.
+ */
 export function useData<T>(path: string, initial: T) {
-  const [data, setData] = useState<T>(initial);
-  const [source, setSource] = useState(path);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [version, setVersion] = useState(0);
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setError('');
-    api<T>(path).then(result => { if (active) { setData(result); setSource(path); setError(''); } })
-      .catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [path, version]);
-  useEffect(() => {
-    const refresh = () => setVersion(v => v + 1);
-    globalThis.addEventListener('data-changed', refresh);
-    const timer = globalThis.setInterval(refresh, 60000);
-    return () => { globalThis.removeEventListener('data-changed', refresh); globalThis.clearInterval(timer); };
-  }, []);
-  return { data: source === path ? data : initial, error, loading };
+  const state = queries.useQuery(path);
+  return { data: state.hasData ? state.data as T : initial, error: state.error, loading: state.fetching && !state.hasData };
 }
 
-export function changed() { globalThis.dispatchEvent(new Event('data-changed')); }
 export const date = (value: string) => value ? new Date(value).toLocaleString('es-PE', { timeZone: 'America/Lima' }) : '—';
 export const delay = (minutes: number) => { const seconds = Math.round(Number(minutes) * 60); return `${Math.floor(seconds / 60)} min ${seconds % 60} s`; };
 export const monthNow = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima', year: 'numeric', month: '2-digit' }).format(new Date());
