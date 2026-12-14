@@ -80,7 +80,7 @@ export function createQueryCache(fetcher: (path: string) => Promise<unknown>, in
 
   /** Descarta respuestas en vuelo de las rutas afectadas y relee solo las que están montadas. */
   function invalidate(matches: QueryMatcher) {
-    for (const [path, entry] of [...entries]) {
+    for (const [path, entry] of entries) {
       if (!matches(path)) continue;
       entry.generation++;
       entry.inflight = undefined;

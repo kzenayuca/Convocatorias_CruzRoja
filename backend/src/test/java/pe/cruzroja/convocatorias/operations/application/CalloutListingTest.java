@@ -145,7 +145,8 @@ class CalloutListingTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> query(viewer, 0, CalloutQuery.MAX_SIZE + 1, null));
-        assertThrows(IllegalArgumentException.class, () -> query(viewer, 0, 20, "x".repeat(101)));
+        String longSearch = "x".repeat(101);
+        assertThrows(IllegalArgumentException.class, () -> query(viewer, 0, 20, longSearch));
         assertNull(query(viewer, 0, 20, "   ").search());
         assertEquals(0, CalloutPage.of(List.of(), 0, 20, 0).totalPages());
         assertEquals(2, CalloutPage.of(List.of(), 0, 20, 21).totalPages());

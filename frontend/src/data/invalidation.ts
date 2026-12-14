@@ -100,8 +100,8 @@ export function findRule(method: string, path: string): { rule: Rule; id: string
 }
 
 /**
- * Lecturas que una escritura deja desactualizadas. Una escritura sin regla invalida todo, para no
- * mostrar datos viejos; las pruebas exigen que cada escritura conocida tenga su regla.
+ * Lecturas que una escritura deja desactualizadas. Una escritura sin regla invalida todas las
+ * consultas para evitar datos obsoletos; las pruebas exigen una regla por escritura conocida.
  */
 export function affectedBy(method: string, path: string): QueryMatcher {
   if (method.toUpperCase() === 'GET') return NOTHING;
