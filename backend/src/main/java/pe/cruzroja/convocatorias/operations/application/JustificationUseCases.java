@@ -66,15 +66,13 @@ public class JustificationUseCases extends UseCaseSupport {
         require(
                 actor().id().equals(attendance.get(VOLUNTEER_ID)),
                 "Solo puedes justificar tu asistencia.");
-        valid(
-                !time(callout, END_AT).isAfter(now()),
-                "Presenta la justificación después del servicio.");
+        valid(!callout.endAt().isAfter(now()), "Presenta la justificación después del servicio.");
         ensurePenalized(attendance, callout);
         valid(
-                ServiceRules.canJustify(time(callout, END_AT), now()),
+                ServiceRules.canJustify(callout.endAt(), now()),
                 "El plazo para justificar ausencias o tardanzas vence 72 horas después de terminado el servicio.");
         valid(
-                !CANCELADA.equals(callout.get(STATUS)),
+                !CANCELADA.equals(callout.status()),
                 "Un servicio cancelado no genera penalizaciones.");
         var evidence = EvidenceFile.inspect(evidenceImage, images);
         UUID justificationId = UUID.randomUUID();
@@ -91,21 +89,20 @@ public class JustificationUseCases extends UseCaseSupport {
     }
 
     /** Solo se justifica una inasistencia o una tardanza que realmente descuenta horas. */
-    private static void ensurePenalized(
-            Map<String, Object> attendance, Map<String, Object> callout) {
+    private static void ensurePenalized(Map<String, Object> attendance, CalloutView callout) {
         valid(
                 text(attendance, STATUS).equals("AUSENTE")
                         || ((Number) attendance.get("policy_version")).intValue() >= 2
                                 && ServiceRules.tardyDeduction(
-                                                time(callout, START_AT),
-                                                time(callout, END_AT),
+                                                callout.startAt(),
+                                                callout.endAt(),
                                                 time(attendance, CHECK_IN),
                                                 false)
                                         > 0,
                 "No hay inasistencia ni tardanza penalizable. Para otros errores solicita revisión.");
     }
 
-    private void notifyChiefsOfJustification(UUID justificationId, Map<String, Object> callout) {
+    private void notifyChiefsOfJustification(UUID justificationId, CalloutView callout) {
         var justification = justificationRecords.justification(justificationId, false);
         for (var chiefId : userDirectory.chiefs())
             notifyUser(
@@ -117,7 +114,7 @@ public class JustificationUseCases extends UseCaseSupport {
                             + " presentó una justificación de "
                             + justification.get("kind")
                             + " en "
-                            + callout.get("title"),
+                            + callout.title(),
                     JUSTIFICATION_LINK + justificationId);
     }
 
@@ -156,8 +153,7 @@ public class JustificationUseCases extends UseCaseSupport {
         justificationRecords.decision(decision);
         UUID volunteer = id(justification, VOLUNTEER_ID);
         if (ledger.closed(callout) && decision.deductionDelta() != 0)
-            justificationRecords.adjustment(
-                    YearMonth.from(time(callout, START_AT)), volunteer, decision);
+            justificationRecords.adjustment(YearMonth.from(callout.startAt()), volunteer, decision);
         notifyUser(
                 volunteer,
                 JUSTIFICATION_TYPE,

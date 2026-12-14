@@ -8,6 +8,7 @@ import {
   canAssignDirectly, canEditCallout, canEnroll, canReviewEnrollment, enrollmentStatusLabel, isChief, parseRequirements, reviewDecisions,
 } from './callouts/calloutRules';
 import { CalloutHero, EnrollmentSection, ServiceInformation } from './callouts/CalloutDetailSections';
+import type { CalloutSummary, CalloutDetail, PositionCount } from './callouts/calloutTypes';
 import { calloutListPath, type CalloutPage, EMPTY_CALLOUT_PAGE } from './callouts/calloutListing';
 
 export { positionNames } from './callouts/calloutLabels';
@@ -45,7 +46,7 @@ function coverageText(filled: number, required: number) {
   return filled >= required ? 'Requisito cubierto' : `${required - filled} pendientes`;
 }
 
-export function Positions({ positions }: Readonly<{ positions: Row[] }>) {
+export function Positions({ positions }: Readonly<{ positions: PositionCount[] }>) {
   const visible = positions.filter(item => item.position !== 'RESPONSABLE' && item.required > 0);
   return (
     <div className="positions-grid">
@@ -147,7 +148,7 @@ function NewCalloutForm() {
   const navigate = useNavigate();
 
   async function createDraft(values: Row) {
-    const created = await api('/callouts', 'POST', values);
+    const created = await api<{ id: string }>('/callouts', 'POST', values);
     await navigate(`/callouts/${created.id}`);
   }
 
@@ -168,9 +169,9 @@ function NewCalloutForm() {
   );
 }
 
-function CalloutCard({ callout }: Readonly<{ callout: Row }>) {
+function CalloutCard({ callout }: Readonly<{ callout: CalloutSummary }>) {
   const detailPath = `/callouts/${callout.id}`;
-  const total = callout.positions.find((item: Row) => item.position === 'TOTAL');
+  const total = callout.positions.find(item => item.position === 'TOTAL');
   return (
     <article className="card callout-card">
       <div className="card-topline">
@@ -193,10 +194,11 @@ function CalloutCard({ callout }: Readonly<{ callout: Row }>) {
 export function DetailPage({ user }: Readonly<{ user: Session }>) {
   const { id } = useParams();
   const calloutId = id!;
-  const { data: callout, error, loading } = useData<Row>(`/callouts/${calloutId}`, {});
+  const { data: callout, error, loading } = useData<CalloutDetail | null>(`/callouts/${calloutId}`, null);
 
-  if (loading && !callout.id) return <p>Cargando convocatoria…</p>;
+  if (loading && !callout) return <p>Cargando convocatoria…</p>;
   if (error) return <ErrorNotice message={error}/>;
+  if (!callout) return null;
 
   const positionOptions = (callout.eligible_positions ?? []).map((position: string) => ({ value: position, label: positionNames[position] }));
   return (
@@ -218,7 +220,7 @@ export function DetailPage({ user }: Readonly<{ user: Session }>) {
   );
 }
 
-function VacanciesSection({ positions }: Readonly<{ positions: Row[] }>) {
+function VacanciesSection({ positions }: Readonly<{ positions: PositionCount[] }>) {
   return (
     <section className="section-block">
       <h2>Vacantes disponibles</h2>
@@ -232,7 +234,7 @@ function VacanciesSection({ positions }: Readonly<{ positions: Row[] }>) {
   );
 }
 
-function TeamPhotoSection({ calloutId, callout }: Readonly<{ calloutId: string; callout: Row }>) {
+function TeamPhotoSection({ calloutId, callout }: Readonly<{ calloutId: string; callout: CalloutDetail }>) {
   const photoUrl = `/api/v1/callouts/${calloutId}/photo`;
   const isClosed = !!callout.closed_at || callout.status === 'FINALIZADA';
   return (
@@ -251,7 +253,7 @@ function TeamPhotoSection({ calloutId, callout }: Readonly<{ calloutId: string; 
   );
 }
 
-type ManagementProps = Readonly<{ calloutId: string; user: Session; callout: Row }>;
+type ManagementProps = Readonly<{ calloutId: string; user: Session; callout: CalloutDetail }>;
 
 function ServiceManagementArea({ calloutId, user, callout }: ManagementProps) {
   const editable = canEditCallout(callout);
@@ -294,7 +296,7 @@ function CalloutAdministration({ calloutId, user, callout }: ManagementProps) {
 }
 
 /** Traduce la proyección del backend (snake_case) a los nombres del formulario (camelCase). */
-function toCalloutForm(callout: Row): Row {
+function toCalloutForm(callout: CalloutDetail): Row {
   return {
     ...callout,
     category: callout.service_category || DEFAULT_CATEGORY,
@@ -310,11 +312,11 @@ function toCalloutForm(callout: Row): Row {
 }
 
 /** La categoría ya asignada no cambia: fija el código generado. */
-function toCalloutUpdateRequest(callout: Row, values: Row): Row {
+function toCalloutUpdateRequest(callout: CalloutDetail, values: Row): Row {
   return { ...values, category: callout.service_category || values.category || DEFAULT_CATEGORY, code: callout.service_code };
 }
 /** Primera asignación (PUT) o cambio auditado con motivo (POST). */
-function saveResponsible(calloutId: string, current: string | undefined, values: Row) {
+function saveResponsible(calloutId: string, current: string | null | undefined, values: Row) {
   if (!current) return api(`/callouts/${calloutId}/responsible`, 'PUT', { userId: values.userId });
   return api(`/callouts/${calloutId}/responsible/change`, 'POST', {
     userId: values.userId || null,
@@ -323,7 +325,7 @@ function saveResponsible(calloutId: string, current: string | undefined, values:
   });
 }
 
-function responsibleFields(current: string | undefined, candidates: Row[]): Field[] {
+function responsibleFields(current: string | null | undefined, candidates: Row[]): Field[] {
   const people = candidates.map(person => ({ value: person.id, label: `${person.name} ${person.surnames}` }));
   const userField: Field = {
     name: 'userId',
@@ -335,7 +337,7 @@ function responsibleFields(current: string | undefined, candidates: Row[]): Fiel
   return current ? [userField, reasonField] : [userField];
 }
 
-function ResponsiblePanel({ id, current }: Readonly<{ id: string; current?: string }>) {
+function ResponsiblePanel({ id, current }: Readonly<{ id: string; current?: string | null }>) {
   const candidates = useData<Row[]>(`/callouts/${id}/responsible-candidates`, []);
   const history = useData<Row[]>(`/callouts/${id}/responsible/history`, []);
   const [changing, setChanging] = useState(false);
@@ -401,7 +403,7 @@ function matchesName(person: Row, query: string) {
   return normalizeForSearch(`${person.name} ${person.surnames}`).includes(normalizeForSearch(query));
 }
 
-function AssignmentPanel({ id, requirements }: Readonly<{ id: string; requirements: string }>) {
+function AssignmentPanel({ id, requirements }: Readonly<{ id: string; requirements: string | null }>) {
   const [position, setPosition] = useState('SOCORRISTA');
   const [userId, setUserId] = useState('');
   const [query, setQuery] = useState('');
@@ -510,7 +512,7 @@ function AssignmentPanel({ id, requirements }: Readonly<{ id: string; requiremen
   );
 }
 
-function TeamPage({ id, user, callout }: Readonly<{ id: string; user: Session; callout: Row }>) {
+function TeamPage({ id, user, callout }: Readonly<{ id: string; user: Session; callout: CalloutDetail }>) {
   const applicants = useData<Row[]>(`/callouts/${id}/enrollments`, []);
   useRequestFocus(applicants.data);
   const groups = Object.keys(positionNames)

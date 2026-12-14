@@ -94,7 +94,8 @@ class CalloutListingQueryCountTest {
         var workflow = new CalloutWorkflow(repository, enrollments, context, null);
         var presentation = new CalloutPresentation(repository, enrollments, workflow, context);
         return new ServicesUseCases(
-                repository,
+                new ServicesUseCases.Ports(
+                        repository, repository, repository, repository, repository),
                 enrollments,
                 workflow,
                 null,

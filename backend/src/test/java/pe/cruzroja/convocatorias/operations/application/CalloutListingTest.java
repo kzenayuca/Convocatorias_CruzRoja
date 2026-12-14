@@ -72,15 +72,15 @@ class CalloutListingTest {
         callout.put("radio_slots", 1);
 
         var presentation = presentation();
-        presentation.presentAll(List.of(callout));
+        var result = presentation.presentAll(List.of(CalloutFixture.from(callout))).get(0);
 
-        assertEquals(true, callout.get("can_edit"));
-        assertEquals("900000004", callout.get("contact"));
+        assertTrue(result.canEdit());
+        assertEquals("900000004", result.contact());
+        assertEquals(List.of("SOCORRISTA", "GRADUADO", "RADIOPERADOR"), result.eligiblePositions());
         assertEquals(
-                List.of("SOCORRISTA", "GRADUADO", "RADIOPERADOR"),
-                callout.get("eligible_positions"));
-        assertEquals(own, callout.get("my_enrollment"));
-        assertEquals("PROGRAMADO", callout.get("execution"));
+                new CalloutDetails.OwnEnrollment(id, "CONFIRMADA", "RESPONSABLE"),
+                result.myEnrollment());
+        assertEquals("PROGRAMADO", result.execution());
     }
 
     @Test
@@ -105,9 +105,9 @@ class CalloutListingTest {
         var callout = callout(UUID.randomUUID(), 1);
         callout.put("responsible_id", UUID.randomUUID());
 
-        presentation().presentAll(List.of(callout));
+        var result = presentation().presentAll(List.of(CalloutFixture.from(callout))).get(0);
 
-        assertEquals("Consultar a jefatura", callout.get("contact"));
+        assertEquals("Consultar a jefatura", result.contact());
         verify(repository, never()).responsiblePhones(anyCollection());
     }
 
@@ -174,7 +174,8 @@ class CalloutListingTest {
         var workflow = new CalloutWorkflow(repository, enrollments, context, null);
         var presentation = new CalloutPresentation(repository, enrollments, workflow, context);
         return new ServicesUseCases(
-                repository,
+                new ServicesUseCases.Ports(
+                        repository, repository, repository, repository, repository),
                 enrollments,
                 workflow,
                 mock(ImageInspector.class),
@@ -188,8 +189,10 @@ class CalloutListingTest {
         return teams;
     }
 
-    private List<Map<String, Object>> callouts(int count) {
-        return IntStream.range(0, count).mapToObj(i -> callout(UUID.randomUUID(), i)).toList();
+    private List<CalloutView> callouts(int count) {
+        return IntStream.range(0, count)
+                .mapToObj(i -> CalloutFixture.from(callout(UUID.randomUUID(), i)))
+                .toList();
     }
 
     private static Map<String, Object> callout(UUID id, int day) {

@@ -1,8 +1,5 @@
 package pe.cruzroja.convocatorias.operations.application;
 
-import static pe.cruzroja.convocatorias.shared.application.Projection.id;
-import static pe.cruzroja.convocatorias.shared.application.Projection.time;
-
 import java.util.*;
 import pe.cruzroja.convocatorias.operations.domain.Callout;
 import pe.cruzroja.convocatorias.operations.domain.Participant;
@@ -12,14 +9,14 @@ import pe.cruzroja.convocatorias.operations.domain.Participant;
  * anual). Sustituye N consultas por resultado por un número fijo de consultas por página.
  */
 final class PreloadedCalloutFacts implements CalloutFacts {
-    private final CalloutRepository repository;
+    private final CalloutEligibilityRepository repository;
     private final Map<UUID, List<Callout.Member>> members;
     private final Set<Integer> years;
     private final Map<UUID, Participant> participants = new HashMap<>();
     private final Map<UUID, Map<Integer, Boolean>> eligibility = new HashMap<>();
 
     private PreloadedCalloutFacts(
-            CalloutRepository repository,
+            CalloutEligibilityRepository repository,
             Map<UUID, List<Callout.Member>> members,
             Set<Integer> years) {
         this.repository = repository;
@@ -28,12 +25,12 @@ final class PreloadedCalloutFacts implements CalloutFacts {
     }
 
     static PreloadedCalloutFacts load(
-            CalloutRepository repository, List<Map<String, Object>> callouts) {
+            CalloutEligibilityRepository repository, List<CalloutView> callouts) {
         var ids = new LinkedHashSet<UUID>();
         var years = new TreeSet<Integer>();
         for (var c : callouts) {
-            ids.add(id(c, "id"));
-            var start = time(c, "start_at");
+            ids.add(c.id());
+            var start = c.startAt();
             if (start != null) years.add(start.getYear());
         }
         return new PreloadedCalloutFacts(repository, repository.membersByCallout(ids), years);

@@ -1,10 +1,10 @@
-import type { Row } from '../api';
+import type { CalloutSummary } from './calloutTypes';
 import { calloutStatusNames } from './calloutLabels';
 
 export const CALLOUT_PAGE_SIZE = 20;
 
 /** Respuesta paginada de GET /callouts. */
-export type CalloutPage = { items: Row[]; page: number; size: number; totalItems: number; totalPages: number };
+export type CalloutPage = { items: CalloutSummary[]; page: number; size: number; totalItems: number; totalPages: number };
 
 export const EMPTY_CALLOUT_PAGE: CalloutPage = { items: [], page: 0, size: CALLOUT_PAGE_SIZE, totalItems: 0, totalPages: 0 };
 

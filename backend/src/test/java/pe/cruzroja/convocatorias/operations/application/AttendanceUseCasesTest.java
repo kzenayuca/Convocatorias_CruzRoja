@@ -73,7 +73,7 @@ class AttendanceUseCasesTest {
         attendance.put("id", attendanceId);
 
         when(enrollments.find(enrollmentId, false)).thenReturn(enrollment);
-        when(workflow.locked(calloutId)).thenReturn(callout);
+        when(workflow.locked(calloutId)).thenAnswer(invocation -> CalloutFixture.from(callout));
         when(attendanceRecords.byEnrollment(enrollmentId)).thenReturn(attendance);
         when(userDirectory.chiefs()).thenReturn(List.of(chief));
         when(userDirectory.userName(volunteer)).thenReturn("Ana Torres");

@@ -77,7 +77,7 @@ public class ServicesController {
      * las convocatorias cuyo estado coincide con la etiqueta buscada en el cliente.
      */
     @GetMapping("/callouts")
-    public CalloutPage callouts(
+    public CalloutPage<CalloutResponse> callouts(
             @RequestParam(defaultValue = "false") boolean history,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "" + CalloutQuery.DEFAULT_SIZE) int size,
@@ -87,12 +87,13 @@ public class ServicesController {
         if (statuses != null)
             for (var status : statuses)
                 if (!status.isBlank()) parsed.add(CalloutStatus.parse(status.trim()));
-        return useCases.callouts(new CalloutSearch(history, q, parsed, page, size));
+        var result = useCases.callouts(new CalloutSearch(history, q, parsed, page, size));
+        return result.withItems(result.items().stream().map(CalloutResponse::from).toList());
     }
 
     @GetMapping("/callouts/{id}")
-    public Map<String, Object> detail(@PathVariable UUID id) {
-        return useCases.detail(id);
+    public CalloutResponse detail(@PathVariable UUID id) {
+        return CalloutResponse.from(useCases.detail(id));
     }
 
     @PostMapping("/callouts")
@@ -174,8 +175,8 @@ public class ServicesController {
     }
 
     @GetMapping("/schedule")
-    public List<Map<String, Object>> schedule(@RequestParam LocalDate date) {
-        return useCases.schedule(date);
+    public List<CalloutResponse> schedule(@RequestParam LocalDate date) {
+        return useCases.schedule(date).stream().map(CalloutResponse::from).toList();
     }
 
     @GetMapping("/schedule/pdf")

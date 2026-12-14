@@ -13,9 +13,8 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
         super(db);
     }
 
-    private static final String FIELDS =
-            "id,title,start_at,end_at,deadline,kind,status,created_by,responsible_id,opened_at,closed_at,total_volunteers,socorrista_slots,graduate_slots,trainee_slots,radio_slots,pilot_slots,service_code,requirements,photo_uploaded_at,service_category,code_year,code_sequence,code_created_at";
-    private static final String VIEW =
+    private static final CalloutViewMapper VIEW_MAPPER = new CalloutViewMapper();
+    static final String VIEW =
             """
         SELECT c.id,c.title,c.description,c.start_at,c.end_at,c.deadline,c.location,c.requirements,
         c.status,c.kind,c.area,c.contact,c.responsible_id,c.created_by,c.opened_at,c.closed_at,c.observations,
@@ -59,16 +58,21 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
             "lower(concat_ws(' ',c.service_code,c.title,c.service_type,c.location))"
                     + " LIKE ? ESCAPE '\\'";
 
-    public Map<String, Object> snapshot(UUID id, boolean lock) {
-        return row(
-                "SELECT " + FIELDS + " FROM callouts WHERE id=?" + (lock ? " FOR UPDATE" : ""), id);
+    public CalloutView snapshot(UUID id, boolean lock) {
+        return findView(VIEW + " WHERE c.id=?" + (lock ? " FOR UPDATE OF c" : ""), id);
     }
 
-    public Map<String, Object> view(UUID id) {
-        return row(VIEW + " WHERE c.id=?", id);
+    public CalloutView view(UUID id) {
+        return findView(VIEW + " WHERE c.id=?", id);
     }
 
-    public CalloutPage page(CalloutQuery query) {
+    private CalloutView findView(String sql, UUID id) {
+        var result = db.query(sql, VIEW_MAPPER, id);
+        if (result.isEmpty()) throw new pe.cruzroja.convocatorias.shared.application.NotFound();
+        return result.get(0);
+    }
+
+    public CalloutPage<CalloutView> page(CalloutQuery query) {
         var args = new ArrayList<Object>();
         String where = listingFilter(query, args);
         String count = "SELECT count(*) FROM callouts c" + where;
@@ -78,7 +82,10 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
         args.add(query.size());
         args.add(query.offset());
         var items =
-                rows(VIEW + where + " ORDER BY c.start_at,c.id LIMIT ? OFFSET ?", args.toArray());
+                db.query(
+                        VIEW + where + " ORDER BY c.start_at,c.id LIMIT ? OFFSET ?",
+                        VIEW_MAPPER,
+                        args.toArray());
         return CalloutPage.of(items, query.page(), query.size(), total);
     }
 
@@ -125,21 +132,27 @@ public class JdbcCalloutRepository extends JdbcSupport implements CalloutReposit
         return String.join(",", Collections.nCopies(count, "?"));
     }
 
-    public List<Map<String, Object>> schedule(LocalDate day, UUID user) {
+    public List<CalloutView> views() {
+        return db.query(VIEW + " ORDER BY c.start_at,c.id", VIEW_MAPPER);
+    }
+
+    public List<CalloutView> schedule(LocalDate day, UUID user) {
         String own =
                 user == null
                         ? ""
                         : " AND EXISTS(SELECT 1 FROM enrollments e WHERE e.callout_id=c.id AND e.volunteer_id=? AND e.status='CONFIRMADA')";
         return user == null
-                ? rows(
+                ? db.query(
                         VIEW + " WHERE c.start_at<? AND c.end_at>? ORDER BY c.start_at,c.id",
+                        VIEW_MAPPER,
                         day.plusDays(1).atStartOfDay(),
                         day.atStartOfDay())
-                : rows(
+                : db.query(
                         VIEW
                                 + " WHERE c.start_at<? AND c.end_at>?"
                                 + own
                                 + " ORDER BY c.start_at,c.id",
+                        VIEW_MAPPER,
                         day.plusDays(1).atStartOfDay(),
                         day.atStartOfDay(),
                         user);

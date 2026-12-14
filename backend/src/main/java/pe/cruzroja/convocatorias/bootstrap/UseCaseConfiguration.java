@@ -24,11 +24,14 @@ public class UseCaseConfiguration {
 
     @Bean
     CalloutWorkflow calloutWorkflow(
-            CalloutRepository r,
+            CalloutReadRepository r,
+            CalloutCommandRepository commands,
+            CalloutEligibilityRepository eligibility,
+            CalloutResponsibleRepository responsible,
             EnrollmentRepository e,
             ExecutionContext c,
             NotificationPublisher n) {
-        return new CalloutWorkflow(r, e, c, n);
+        return new CalloutWorkflow(r, commands, eligibility, responsible, e, c, n);
     }
 
     @Bean
@@ -38,7 +41,7 @@ public class UseCaseConfiguration {
 
     @Bean
     EnrollmentUseCases enrollments(
-            CalloutRepository r,
+            CalloutReadRepository r,
             EnrollmentRepository e,
             CalloutWorkflow w,
             ExecutionContext c,
@@ -49,24 +52,28 @@ public class UseCaseConfiguration {
 
     @Bean
     ResponsibleManagement responsibleManagement(
-            CalloutRepository r,
+            CalloutReadRepository r,
+            CalloutResponsibleRepository responsible,
             EnrollmentRepository e,
             CalloutWorkflow w,
             MonthlyLedger l,
             ExecutionContext c,
             NotificationPublisher n) {
-        return new ResponsibleManagement(r, e, w, l, c, n);
+        return new ResponsibleManagement(r, responsible, e, w, l, c, n);
     }
 
     @Bean
     CalloutPresentation calloutPresentation(
-            CalloutRepository r, EnrollmentRepository e, CalloutWorkflow w, ExecutionContext c) {
+            CalloutReadRepository r,
+            EnrollmentRepository e,
+            CalloutWorkflow w,
+            ExecutionContext c) {
         return new CalloutPresentation(r, e, w, c);
     }
 
     @Bean
     CalloutDocuments calloutDocuments(
-            CalloutRepository r,
+            CalloutReadRepository r,
             CalloutPresentation p,
             CalloutWorkflow w,
             EnrollmentRepository e,
@@ -107,8 +114,18 @@ public class UseCaseConfiguration {
     }
 
     @Bean
+    ServicesUseCases.Ports servicePorts(
+            CalloutReadRepository reads,
+            CalloutCommandRepository commands,
+            CalloutEligibilityRepository eligibility,
+            ServiceCodeRepository codes,
+            CalloutPhotoRepository photos) {
+        return new ServicesUseCases.Ports(reads, commands, eligibility, codes, photos);
+    }
+
+    @Bean
     ServicesUseCases services(
-            CalloutRepository r,
+            ServicesUseCases.Ports r,
             EnrollmentRepository e,
             CalloutWorkflow w,
             ImageInspector i,
@@ -169,7 +186,7 @@ public class UseCaseConfiguration {
         var tx = runtime.transactions();
         var presentation = new CalloutPresentation(r, e, w, c);
         return services(
-                r,
+                new ServicesUseCases.Ports(r, r, r, r, r),
                 e,
                 w,
                 i,
@@ -209,7 +226,7 @@ public class UseCaseConfiguration {
             AttendanceReviewRepository reviews,
             AttendanceDirectoryRepository directory,
             EnrollmentRepository e,
-            CalloutRepository callouts,
+            CalloutReadRepository callouts,
             CalloutWorkflow w,
             MonthlyLedger l,
             GraduationTracking graduation,
@@ -288,7 +305,7 @@ public class UseCaseConfiguration {
     @Bean
     MaterialsUseCases materials(
             MaterialRepository r,
-            CalloutRepository callouts,
+            CalloutReadRepository callouts,
             CalloutWorkflow w,
             ExecutionContext c,
             NotificationPublisher n,

@@ -17,29 +17,24 @@ public class AttendanceUseCases extends UseCaseSupport {
     private static final String VOLUNTEER_ID = "volunteer_id";
     private static final String STATUS = "status";
     private static final String CANCELADA = "CANCELADA";
-    private static final String END_AT = "end_at";
-    private static final String RESPONSIBLE_ID = "responsible_id";
-    private static final String TITLE = "title";
     private static final String PENDIENTE = "PENDIENTE";
     private static final String REVISION = "REVISION";
     private static final String REVIEW_LINK = "/services?review=";
-
     private final AttendanceRecordRepository attendanceRecords;
     private final AttendanceReviewRepository attendanceReviews;
     private final AttendanceDirectoryRepository userDirectory;
     private final EnrollmentRepository enrollments;
-    private final CalloutRepository callouts;
+    private final CalloutReadRepository callouts;
     private final CalloutWorkflow services;
     private final MonthlyLedger ledger;
     private final GraduationTracking graduation;
 
-    /** Persistence ports used to mark, confirm and review attendance. */
     public record Repositories(
             AttendanceRecordRepository attendanceRecords,
             AttendanceReviewRepository attendanceReviews,
             AttendanceDirectoryRepository userDirectory,
             EnrollmentRepository enrollments,
-            CalloutRepository callouts) {}
+            CalloutReadRepository callouts) {}
 
     public AttendanceUseCases(
             Repositories repositories,
@@ -121,7 +116,7 @@ public class AttendanceUseCases extends UseCaseSupport {
         ensureServiceInProgress(callout);
         ensureWithinMarkingWindow(callout);
         attendanceRecords.prepareMark(
-                enrollmentId, actor().id(), id(callout, "id"), reviewerOf(callout));
+                enrollmentId, actor().id(), callout.id(), reviewerOf(callout));
         var attendance = attendanceRecords.byEnrollment(enrollmentId);
         validateMarkAction(request.action(), callout, attendance);
         attendanceRecords.mark(id(attendance, "id"), request.action(), now());
@@ -129,7 +124,7 @@ public class AttendanceUseCases extends UseCaseSupport {
             notifyReviewers(
                     callout,
                     "Marcas de " + userDirectory.userName(actor().id()) + " listas para validar.",
-                    "/callouts/" + callout.get("id") + "?attendance=" + attendance.get("id"));
+                    "/callouts/" + callout.id() + "?attendance=" + attendance.get("id"));
     }
 
     private Map<String, Object> ownEnrollment(UUID enrollmentId, String deniedMessage) {
@@ -139,38 +134,37 @@ public class AttendanceUseCases extends UseCaseSupport {
     }
 
     private static void ensureConfirmedService(
-            Map<String, Object> enrollment, Map<String, Object> callout, String message) {
+            Map<String, Object> enrollment, CalloutView callout, String message) {
         valid(
-                text(enrollment, STATUS).equals("CONFIRMADA")
-                        && text(callout, "kind").equals("SERVICIO"),
+                text(enrollment, STATUS).equals("CONFIRMADA") && callout.kind().equals("SERVICIO"),
                 message);
     }
 
-    private static void ensureServiceInProgress(Map<String, Object> callout) {
+    private static void ensureServiceInProgress(CalloutView callout) {
         valid(
-                callout.get("opened_at") != null
-                        && callout.get("closed_at") == null
-                        && !text(callout, STATUS).equals(CANCELADA),
+                callout.openedAt() != null
+                        && callout.closedAt() == null
+                        && !callout.status().equals(CANCELADA),
                 "El encargado debe abrir el servicio y aún no cerrarlo.");
     }
 
-    private void ensureWithinMarkingWindow(Map<String, Object> callout) {
+    private void ensureWithinMarkingWindow(CalloutView callout) {
         valid(
-                !now().isBefore(time(callout, START_AT).minusHours(1))
-                        && !now().isAfter(time(callout, END_AT).plusHours(1)),
+                !now().isBefore(callout.startAt().minusHours(1))
+                        && !now().isAfter(callout.endAt().plusHours(1)),
                 "Marcación fuera de la ventana del servicio. Solicita revisión.");
     }
 
     /** Quien valida la asistencia: el responsable del servicio o, si no hay, el propio actor. */
-    private UUID reviewerOf(Map<String, Object> callout) {
-        return callout.get(RESPONSIBLE_ID) == null ? actor().id() : id(callout, RESPONSIBLE_ID);
+    private UUID reviewerOf(CalloutView callout) {
+        return callout.responsibleId() == null ? actor().id() : callout.responsibleId();
     }
 
     private void validateMarkAction(
-            String action, Map<String, Object> callout, Map<String, Object> attendance) {
+            String action, CalloutView callout, Map<String, Object> attendance) {
         if (action.equals("ENTRADA")) {
             valid(
-                    now().isBefore(time(callout, END_AT)),
+                    now().isBefore(callout.endAt()),
                     "El servicio terminó; solicita revisión si faltó registrar tu entrada.");
             valid(attendance.get(CHECK_IN) == null, "Ya registraste tu entrada.");
         } else
@@ -189,15 +183,12 @@ public class AttendanceUseCases extends UseCaseSupport {
         var model =
                 new Attendance(
                         attendanceId,
-                        new ServiceWindow(
-                                time(callout, START_AT),
-                                time(callout, END_AT),
-                                time(callout, "deadline")),
+                        new ServiceWindow(callout.startAt(), callout.endAt(), callout.deadline()),
                         text(attendance, STATUS),
                         time(attendance, CHECK_IN),
                         ((Number) attendance.get("policy_version")).intValue(),
                         false,
-                        CANCELADA.equals(callout.get(STATUS)));
+                        CANCELADA.equals(callout.status()));
         double hours =
                 model.confirm(
                         request.checkIn(), request.checkOut(), request.hours(), chief(), now());
@@ -215,12 +206,11 @@ public class AttendanceUseCases extends UseCaseSupport {
             notifyUser(
                     volunteer,
                     "ASISTENCIA",
-                    "Asistencia confirmada: " + hours + " h. " + callout.get(TITLE),
+                    "Asistencia confirmada: " + hours + " h. " + callout.title(),
                     "/services?attendance=" + attendanceId);
         graduation.alertIfEligible(volunteer);
     }
 
-    /** Aprueba las revisiones pendientes de la asistencia y avisa al voluntario por cada una. */
     private boolean approvePendingReviews(
             UUID attendanceId, UUID volunteer, double hours, String observations) {
         boolean anyApproved = false;
@@ -245,13 +235,9 @@ public class AttendanceUseCases extends UseCaseSupport {
         var callout = services.locked(id(enrollment, CALLOUT_ID));
         ledger.ensureOpen(callout);
         ensureConfirmedService(enrollment, callout, "No corresponde revisión de asistencia.");
-        valid(!time(callout, START_AT).isAfter(now()), "El servicio aún no comenzó.");
+        valid(!callout.startAt().isAfter(now()), "El servicio aún no comenzó.");
         attendanceRecords.correction(
-                enrollmentId,
-                actor().id(),
-                id(callout, "id"),
-                reviewerOf(callout),
-                request.reason());
+                enrollmentId, actor().id(), callout.id(), reviewerOf(callout), request.reason());
         UUID attendanceId = id(attendanceRecords.byEnrollment(enrollmentId), "id");
         ensureNoPendingReview(attendanceId);
         UUID reviewId = UUID.randomUUID();
@@ -261,8 +247,8 @@ public class AttendanceUseCases extends UseCaseSupport {
                 callout,
                 userDirectory.userName(actor().id())
                         + " solicita revisión de asistencia en "
-                        + callout.get(TITLE),
-                "/callouts/" + callout.get("id") + "?attendance=" + attendanceId);
+                        + callout.title(),
+                "/callouts/" + callout.id() + "?attendance=" + attendanceId);
         notifyUser(
                 actor().id(),
                 REVISION,
@@ -277,9 +263,9 @@ public class AttendanceUseCases extends UseCaseSupport {
                 "Ya hay una solicitud de revisión pendiente para esta asistencia.");
     }
 
-    private void notifyReviewers(Map<String, Object> callout, String message, String link) {
+    private void notifyReviewers(CalloutView callout, String message, String link) {
         var recipients = new LinkedHashSet<>(userDirectory.chiefs());
-        if (callout.get(RESPONSIBLE_ID) != null) recipients.add(id(callout, RESPONSIBLE_ID));
+        if (callout.responsibleId() != null) recipients.add(callout.responsibleId());
         for (var recipient : recipients)
             if (!recipient.equals(actor().id())) notifyUser(recipient, REVISION, message, link);
     }
