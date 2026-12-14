@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, date, Session, Row, useData } from './api';
-import { DataForm, ErrorNotice, Field, useRequestFocus } from './components';
+import { api, date, Session, LoginResponse, Row, useData } from './api';
+import { DataForm, ErrorNotice, Field, PrivateImage, useRequestFocus } from './components';
 import { HoursProgress } from './HoursProgress';
 import { AnnualEnrollmentPanel, GraduationReview } from './AnnualPages';
 
@@ -52,7 +52,8 @@ function LoginForm({ onLogin }: Readonly<{ onLogin: (session: Session) => void }
     setBusy(true);
     setError('');
     try {
-      onLogin(await api('/auth/login', 'POST', { email, password }));
+      const login = await api<LoginResponse>('/auth/login', 'POST', { email, password });
+      onLogin(login.user);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -259,7 +260,7 @@ function TeamPhotos({ callouts }: Readonly<{ callouts: Row[] }>) {
             <p>{date(callout.start_at)}</p>
             <details className="photo-view">
               <summary>Ver foto</summary>
-              <img loading="lazy" src={`/api/v1/callouts/${callout.id}/photo`} alt={`Equipo de ${callout.title}`}/>
+              <PrivateImage path={`/callouts/${callout.id}/photo`} alt={`Equipo de ${callout.title}`}/>
             </details>
             <Link className="link" to={`/callouts/${callout.id}`}>Ver convocatoria →</Link>
           </article>

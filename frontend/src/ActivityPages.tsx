@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, date, delay, monthNow, Row, Session, useData } from './api';
-import { Action, DataForm, ErrorNotice, PdfDownload, useRequestFocus } from './components';
+import { Action, DataForm, ErrorNotice, PdfDownload, PrivateDownload, useRequestFocus } from './components';
 import { positionNames } from './ServicePages';
 import { HoursProgress } from './HoursProgress';
 import { JustificationForm, ReplacementResolution } from './JustificationForms';
@@ -78,7 +78,7 @@ function JustificationsList({ user }: Readonly<{ user: Session }>) {
 }
 function JustificationCard({ j, user }: Readonly<{ j: Row; user: Session }>) {
   return <details className="card" data-focus={`request:${j.id}`}><summary>{user.role === 'JEFATURA' || j.operational_only ? `${j.name} ${j.surnames} · ` : ''}{j.kind} · {j.title} · {j.status}</summary>
-    {j.operational_only ? <p>Resumen operativo para el responsable. Solo Jefatura puede consultar el sustento y asignar o resolver el reemplazo.</p> : <><p className="multiline">{j.reason}</p>{j.has_evidence && <a className="link" href={`/api/v1/justifications/${j.id}/evidence`} target="_blank" rel="noreferrer">Ver evidencia privada →</a>}</>}
+    {j.operational_only ? <p>Resumen operativo para el responsable. Solo Jefatura puede consultar el sustento y asignar o resolver el reemplazo.</p> : <><p className="multiline">{j.reason}</p>{j.has_evidence && <PrivateDownload path={`/justifications/${j.id}/evidence`} filename="evidencia" label="Ver evidencia privada →"/>}</>}
     <p>Servicio: {date(j.start_at)} – {date(j.end_at)} · Presentada: {date(j.submitted_at)}</p>
     {j.kind === 'REEMPLAZO' && <><p>Reemplazo propuesto: <b>{j.proposed_replacement_name || 'Solicita búsqueda y asignación de Jefatura'}</b></p><p>Reemplazo asignado por Jefatura: <b>{j.assigned_replacement_name || 'Sin asignar'}</b></p></>}
     {!j.operational_only && <><p>Resolución: {j.resolution_comment || 'Pendiente de Jefatura'}</p>{j.resolved_at && <p>Decidió: {j.resolved_name} · {date(j.resolved_at)}</p>}{j.month_closed && j.kind !== 'REEMPLAZO' && <p>Mes cerrado: cualquier cambio de penalización se registra como ajuste, sin borrar el cierre.</p>}
