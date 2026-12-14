@@ -2956,6 +2956,7 @@ class WorkflowTest {
                                                             + "/api/v1/justifications/"
                                                             + id
                                                             + "/evidence"))
+                                    .header("Authorization", "Bearer " + client.accessToken)
                                     .GET()
                                     .build(),
                             HttpResponse.BodyHandlers.ofByteArray());

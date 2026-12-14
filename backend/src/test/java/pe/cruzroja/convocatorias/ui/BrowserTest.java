@@ -211,7 +211,7 @@ class BrowserTest {
                    await api('/users/'+body.userId+'/annual-enrollments','POST',{year:Number(callout.start_at.slice(0,4))});
                  }
                }
-               const data=await api(path,method,body);
+               const data=await api(path,method,body??undefined);
                done({status:200,data:data??null});
             })().catch(e=>done({status:0,data:e.message}));
             """,
@@ -220,6 +220,48 @@ class BrowserTest {
                                         body);
         assertEquals(2, ((Number) result.get("status")).intValue() / 100, result.toString());
         return result;
+    }
+
+    /** Todas las páginas se consultan con el cliente JWT, nunca con cookies implícitas. */
+    @SuppressWarnings("unchecked")
+    LocalDateTime freeSlot(int yearsAhead) {
+        var windows = new java.util.ArrayList<LocalDateTime[]>();
+        for (int page = 0; ; page++) {
+            var result =
+                    (java.util.Map<String, Object>)
+                            request("/callouts?page=" + page + "&size=100", "GET", null)
+                                    .get("data");
+            assertNotNull(result, "El listado paginado debe devolver JSON.");
+            assertInstanceOf(
+                    java.util.List.class,
+                    result.get("items"),
+                    "El listado paginado debe contener items.");
+            for (var item : (java.util.List<java.util.Map<String, Object>>) result.get("items")) {
+                windows.add(
+                        new LocalDateTime[] {
+                            java.time.OffsetDateTime.parse((String) item.get("start_at"))
+                                    .toLocalDateTime(),
+                            java.time.OffsetDateTime.parse((String) item.get("end_at"))
+                                    .toLocalDateTime()
+                        });
+            }
+            if (page + 1 >= ((Number) result.get("totalPages")).intValue()) break;
+        }
+        var start =
+                java.time.LocalDate.now(java.time.ZoneId.of("America/Lima"))
+                        .plusYears(yearsAhead)
+                        .atTime(9, 0);
+        while (true) {
+            boolean overlaps = false;
+            for (var window : windows) {
+                if (window[0].isBefore(start.plusHours(3)) && window[1].isAfter(start)) {
+                    overlaps = true;
+                    break;
+                }
+            }
+            if (!overlaps) return start;
+            start = start.plusDays(1);
+        }
     }
 
     @Test
@@ -257,19 +299,7 @@ class BrowserTest {
                                 o ->
                                         java.util.Set.of("VOLUNTARIO", "JEFATURA")
                                                 .contains(o.getDomProperty("value"))));
-        var start =
-                LocalDateTime.parse(
-                        (String)
-                                ((JavascriptExecutor) browser)
-                                        .executeAsyncScript(
-                                                """
-            const done=arguments[arguments.length-1];
-            (function all(p,acc){return fetch('/api/v1/callouts?page='+p+'&size=100').then(r=>r.json()).then(pg=>{acc.push(...pg.items);return p+1<pg.totalPages?all(p+1,acc):acc;});})(0,[]).then(rows=>{
-              const start=new Date(); start.setUTCFullYear(start.getUTCFullYear()+3); start.setUTCHours(14,0,0,0);
-              while(rows.some(c=>Date.parse(c.start_at)<start.getTime()+3*3600000 && Date.parse(c.end_at)>start.getTime())) start.setUTCDate(start.getUTCDate()+1);
-              done(new Date(start.getTime()-5*3600000).toISOString().slice(0,16));
-            }).catch(e=>done(e.message));
-            """));
+        var start = freeSlot(3);
         String title = "Asignación Selenium " + System.nanoTime();
         var body = new java.util.LinkedHashMap<String, Object>();
         body.put("title", title);
@@ -363,20 +393,7 @@ class BrowserTest {
         fill("totalVolunteers", "1");
         assertTrue(browser.findElements(By.name("traineeSlots")).isEmpty());
         // Elige un horario realmente libre para poder repetir la prueba sin borrar datos de prueba.
-        var start =
-                LocalDateTime.parse(
-                        (String)
-                                ((JavascriptExecutor) browser)
-                                        .executeAsyncScript(
-                                                """
-            const done=arguments[arguments.length-1];
-            (function all(p,acc){return fetch('/api/v1/callouts?page='+p+'&size=100').then(r=>r.json()).then(pg=>{acc.push(...pg.items);return p+1<pg.totalPages?all(p+1,acc):acc;});})(0,[]).then(rows=>{
-              const start=new Date(); start.setUTCFullYear(start.getUTCFullYear()+2); start.setUTCHours(14,0,0,0);
-              while(rows.some(c=>Date.parse(c.start_at)<start.getTime()+3*3600000 && Date.parse(c.end_at)>start.getTime()))
-                start.setUTCDate(start.getUTCDate()+1);
-              done(new Date(start.getTime()-5*3600000).toISOString().slice(0,16));
-            }).catch(error=>done('Error: '+error.message));
-            """));
+        var start = freeSlot(2);
         for (var entry :
                 java.util.Map.of(
                                 "start",
@@ -464,19 +481,7 @@ class BrowserTest {
         email.sendKeys("jefatura@demo.pe");
         click("Iniciar sesión");
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".welcome")));
-        var start =
-                LocalDateTime.parse(
-                        (String)
-                                ((JavascriptExecutor) browser)
-                                        .executeAsyncScript(
-                                                """
-            const done=arguments[arguments.length-1];
-            (function all(p,acc){return fetch('/api/v1/callouts?page='+p+'&size=100').then(r=>r.json()).then(pg=>{acc.push(...pg.items);return p+1<pg.totalPages?all(p+1,acc):acc;});})(0,[]).then(rows=>{
-              const start=new Date(); start.setUTCFullYear(start.getUTCFullYear()+5); start.setUTCHours(14,0,0,0);
-              while(rows.some(c=>Date.parse(c.start_at)<start.getTime()+3*3600000 && Date.parse(c.end_at)>start.getTime())) start.setUTCDate(start.getUTCDate()+1);
-              done(new Date(start.getTime()-5*3600000).toISOString().slice(0,16));
-            }).catch(e=>done(e.message));
-            """));
+        var start = freeSlot(5);
         String title = "Reemplazo Selenium " + System.nanoTime();
         var body = new java.util.LinkedHashMap<String, Object>();
         body.put("title", title);
@@ -677,19 +682,7 @@ class BrowserTest {
         email.sendKeys("jefatura@demo.pe");
         click("Iniciar sesión");
         wait.until(ExpectedConditions.visibilityOfElementLocated(By.cssSelector(".welcome")));
-        var start =
-                LocalDateTime.parse(
-                        (String)
-                                ((JavascriptExecutor) browser)
-                                        .executeAsyncScript(
-                                                """
-            const done=arguments[arguments.length-1];
-            (function all(p,acc){return fetch('/api/v1/callouts?page='+p+'&size=100').then(r=>r.json()).then(pg=>{acc.push(...pg.items);return p+1<pg.totalPages?all(p+1,acc):acc;});})(0,[]).then(rows=>{
-              const start=new Date(); start.setUTCFullYear(start.getUTCFullYear()+4); start.setUTCHours(14,0,0,0);
-              while(rows.some(c=>Date.parse(c.start_at)<start.getTime()+3*3600000 && Date.parse(c.end_at)>start.getTime())) start.setUTCDate(start.getUTCDate()+1);
-              done(new Date(start.getTime()-5*3600000).toISOString().slice(0,16));
-            }).catch(e=>done(e.message));
-            """));
+        var start = freeSlot(4);
         var body = new java.util.LinkedHashMap<String, Object>();
         body.put("title", "Responsable Selenium " + System.nanoTime());
         body.put("description", "Control de permisos por convocatoria");
