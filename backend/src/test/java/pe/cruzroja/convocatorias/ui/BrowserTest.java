@@ -55,16 +55,10 @@ class BrowserTest {
     }
 
     void click(String text) {
-        var element =
-                wait.until(
-                        ExpectedConditions.elementToBeClickable(
-                                By.xpath(
-                                        "//*[self::button or self::a][text()[normalize-space(.)='"
-                                                + text
-                                                + "']]")));
-        ((JavascriptExecutor) browser)
-                .executeScript("arguments[0].scrollIntoView({block:'center'})", element);
-        element.click();
+        BrowserInteractions.click(
+                wait,
+                By.xpath(
+                        "//*[self::button or self::a][text()[normalize-space(.)='" + text + "']]"));
     }
 
     /** Navegación SPA: no pierde el token en memoria al cambiar de pantalla. */
@@ -430,7 +424,7 @@ class BrowserTest {
                         ExpectedConditions.visibilityOfElementLocated(
                                 By.cssSelector("input[aria-label='Buscar convocatorias']")))
                 .sendKeys(title);
-        wait.until(ExpectedConditions.elementToBeClickable(By.linkText(title))).click();
+        BrowserInteractions.click(wait, By.linkText(title));
         wait.until(
                         ExpectedConditions.visibilityOfElementLocated(
                                 By.cssSelector(".requirement input")))
