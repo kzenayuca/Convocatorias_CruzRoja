@@ -43,9 +43,10 @@ class AccountProfileValidationTest {
             })
     void rejectsTextThatIsNotAPhoneNumber(String phone) {
         assertThrows(IllegalArgumentException.class, () -> new AccountsUseCases.Phone(phone));
+        var validProfile = profile("01234567");
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new AccountsUseCases.Registration(profile("01234567"), "secreta123", phone));
+                () -> new AccountsUseCases.Registration(validProfile, "secreta123", phone));
     }
 
     private AccountsUseCases.Profile profile(String document) {
