@@ -1,0 +1,6 @@
+{
+  "blockRiskAtOrAbove": 3,
+  "activeScanMinutes": 2,
+  "spiderMinutes": 1,
+  "description": "Bloquea riesgo alto; medios y bajos se conservan para revision. Escaneo acotado sobre datos demo, no certificacion de seguridad."
+}

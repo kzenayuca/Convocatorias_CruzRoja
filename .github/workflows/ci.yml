@@ -180,6 +180,11 @@ jobs:
           npm install --include=dev --no-save --no-audit --no-fund @vitest/coverage-v8@4.1.12
       - name: Validar TypeScript
         run: npm run check
+      - name: Contratos del runner Newman (sin ejecutar la API)
+        working-directory: .
+        run: |
+          npm ci --prefix tools/ci --no-audit --no-fund
+          node --test tools/ci/run-newman.test.cjs
       - name: Pruebas frontend con cobertura LCOV y reporte JUnit
         run: >-
           npm run test -- --coverage --coverage.provider=v8

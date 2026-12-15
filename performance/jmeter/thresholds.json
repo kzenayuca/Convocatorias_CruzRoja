@@ -1,0 +1,7 @@
+{
+  "users": 10,
+  "loops": 3,
+  "maxErrorRate": 0.0,
+  "p95Milliseconds": 5000,
+  "description": "Presupuesto inicial de regresion local, no SLA ni prueba de capacidad maxima. Revisar con una linea base antes de endurecer."
+}

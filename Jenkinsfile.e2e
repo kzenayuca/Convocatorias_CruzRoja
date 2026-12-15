@@ -1,5 +1,5 @@
-// Functional Selenium job, separate from the team's main pipeline: no SonarQube.
-// Pipeline from SCM, Script Path Jenkinsfile.e2e. Only run reviewed code.
+// Legacy diagnostic entry point from PR #143. The supported full job uses Jenkinsfile.
+// Retained for existing local jobs; no second job is required.
 def command(String linux, String windows, boolean allowFailure = false) {
     int status = isUnix() ?
         sh(script: linux, returnStatus: true)
@@ -113,13 +113,14 @@ pipeline {
             script {
                 if (env.JENKINS_E2E_CHECKOUT_READY == 'true') {
                     // Empty only when Selenium never started; the build has already failed.
-                    junit testResults: 'backend/target/surefire-reports/TEST-pe.cruzroja.convocatorias.ui.BrowserTest.xml',
-                          allowEmptyResults: true
-                    archiveArtifacts artifacts: 'backend/target/jenkins-evidence/**,backend/target/*-failure.png,backend/target/surefire-reports/**',
-                                     allowEmptyArchive: true
-                    // Also removes the -e2e database when the build was aborted.
+                    // Cleanup precedes publishers, including after an aborted build.
                     int cleanup = command('python3 tools/jenkins_ci.py db-stop',
                                           'python tools/jenkins_ci.py db-stop', true)
+                    junit testResults: 'backend/target/e2e-reports/TEST-pe.cruzroja.convocatorias.ui.BrowserTest.xml',
+                          allowEmptyResults: false
+                    archiveArtifacts artifacts: 'backend/target/jenkins-evidence/**,backend/target/*-failure.png,backend/target/e2e-reports/**',
+                                     allowEmptyArchive: true
+                    // Also removes the -e2e database when the build was aborted.
                     if (cleanup != 0) {
                         unstable('No se pudo retirar PostgreSQL; revisar Console Output.')
                     }

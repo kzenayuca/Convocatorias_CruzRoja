@@ -21,6 +21,17 @@ Aplicación web para organizar convocatorias, inscripciones, equipos y resultado
 2. [Arquitectura, tablas y modelo StarUML](docs/ARQUITECTURA.md).
 3. [Desarrollo, migraciones y pruebas](docs/DESARROLLO.md).
 4. [Convenciones, estilos y Clean Code](docs/CALIDAD.md).
+5. [Jenkins local: Selenium, Newman, SonarQube, JMeter y ZAP](docs/JENKINS.md).
+
+## Validación automática
+
+Un solo job usa **`Jenkinsfile`**: **Build Now** o consulta de cambios cada cinco
+minutos, en el Jenkins local de cada integrante (Windows/Linux, sin webhook).
+Necesita Docker, Chrome, SonarQube y `ZAP_HOME`; preparación en la guía anterior.
+Publica resultados y artefactos, **no despliega** ni genera releases.
+
+Para comprobar solo los helpers: `python -m unittest discover -s tools`
+(`python3` en Linux). Esto no sustituye la ejecución real de Jenkins.
 
 ## Ejecutar localmente
 

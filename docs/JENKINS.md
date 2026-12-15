@@ -1,323 +1,181 @@
-# Jenkins: construcción, pruebas y SonarQube de backend y frontend
+# Jenkins local: una sola pipeline de validación
 
-El pipeline del laboratorio está versionado en **`Jenkinsfile`**. GitHub Actions
-se conserva como respaldo; una ejecución verde de Actions **no demuestra** una
-ejecución de Jenkins. Para entregar la práctica hacen falta Console Output y
-Stages de un build real de Jenkins.
+El **`Jenkinsfile`** integra las contribuciones de Selenium (#143), Newman (#144)
+y JMeter (#142). Cada integrante usa su propio Jenkins en Windows o Linux.
+**Build Now** y `pollSCM('H/5 * * * *')` siguen funcionando sin webhooks.
+No se requiere servidor compartido ni agentes remotos.
 
-## Arquitectura y alcance
+No hay despliegue persistente, publicación de imágenes, promoción a `main`,
+tags ni releases. Docker se utiliza únicamente para PostgreSQL desechable.
+Los laboratorios históricos de JMeter/ZAP contra `springbootwebapp` se conservan,
+pero **no validan Convocatorias**.
 
-```text
-GitHub (development) -> Jenkins -> compilación Maven
-                              -> TypeScript + Vitest + LCOV + build Vite
-                              -> PostgreSQL desechable
-                              -> JUnit + ArchUnit + JaCoCo
-                              -> Scanner CLI -> SonarQube persistente
-                              -> publicar JAR y frontend/dist
-                              -> arrancar JAR, comprobar salud y ejecutar JMeter
-```
+## 1. Preparación, una vez por equipo
 
-- Agente Windows o Linux: el pipeline selecciona `bat` o `sh` con `isUnix()`.
-- Java, Python, Node.js **>=22.12**, npm y Docker deben estar disponibles para
-  **el usuario del agente**. No se requiere el plugin NodeJS.
-- PostgreSQL usa un puerto libre de localhost y un contenedor por build, sin
-  montar volúmenes del proyecto. Nunca se usa la base personal.
-- SonarQube es el servidor del laboratorio: no se cambia su contraseña, no se
-  elimina su información ni se crea un servidor temporal.
-- Backend y frontend: importa JaCoCo y LCOV en un mismo análisis SonarQube.
-- Selenium **no** es una etapa de este pipeline: corre en el job aparte
-  `Convocatorias_Funcionales` (`Jenkinsfile.e2e`, [sección 8](#8-job-funcional-selenium-convocatorias_funcionales)),
-  sin SonarQube, para que un Quality Gate rojo no impida las pruebas funcionales.
-  Actions conserva además su job `funcionales`.
-- No hay despliegue permanente a producción. El JAR se publica como artefacto y
-  se prueba en 8083 durante el build; después se detiene deliberadamente.
+El usuario que ejecuta Jenkins necesita:
 
-**Disponibilidad:** Jenkins no elimina la necesidad de una máquina encendida.
-Si Jenkins está en tu PC, depende de tu PC. Para independencia del equipo,
-instalar controlador/agentes y SonarQube en un servidor compartido disponible.
+- Git, Python **3.10+**, Node **22.12+**, npm y un JDK completo.
+- Docker con contenedores Linux (Docker Desktop iniciado en Windows).
+- Chrome instalado; Selenium Manager descarga/cachea el driver compatible.
+- El SonarQube del laboratorio en `http://localhost:9000`, proyecto `convocatorias`.
+- OWASP ZAP instalado. Definir **`ZAP_HOME`** como la carpeta con `zap.bat`/`zap.sh`.
+  Usar una distribución con Automation Framework, Replacer, OpenAPI, Spider,
+  Active Scan Rules y Report Generation. La pipeline no instala complementos
+  ni modifica una sesión ZAP personal. ZAP puede requerir un Java más reciente
+  que el mínimo Java 17 de la aplicación; usar JDK 21 compatible con ambos.
+- Acceso a Maven Central, npm, distribución Apache y descargas de Selenium.
 
-## 1. Preparar el entorno
-
-Necesitas Git, Python 3.10+, Docker con contenedores Linux y acceso a Internet.
-Para el job funcional, además Google Chrome: Selenium Manager descarga el
-ChromeDriver compatible en la caché del usuario del agente (Linux con paquete apt:
-`/var/lib/jenkins/.cache/selenium`). Chrome corre headless: no hace falta Xvfb.
-En Windows, iniciar Docker Desktop **antes** de arrancar Jenkins y comprobar:
+Instalar Jenkins LTS desde https://www.jenkins.io/download/.
+El controlador requiere Java **21/25**, según la versión LTS; la aplicación
+compila con `release 17`. No confundir ambos requisitos.
+Guardar el WAR fuera del repositorio y arrancarlo en localhost:
 
 ```powershell
-java -version
-git --version
-python --version
-docker version
-node --version
-npm --version
-```
-
-En Linux, utilizar `python3` en lugar de `python`. El usuario del agente debe poder
-ejecutar Docker. Node instalado con nvm en tu carpeta personal **no** es visible
-para el servicio `jenkins`: instalar Node.js 22 para todo el sistema (NodeSource o
-paquete oficial) y comprobar con `sudo -u jenkins node --version`.
-El acceso a Docker tiene privilegios elevados: usar una máquina/cuenta
-dedicada sin secretos personales, no ejecutar código de PR no confiables.
-En Windows es más sencillo el WAR con tu usuario que un servicio LocalSystem:
-ese servicio puede no tener acceso a Docker Desktop ni al PATH de tu sesión.
-
-**Java de Jenkins:** las versiones actuales de Jenkins requieren Java **21 o 25**;
-el “Java 17+” del material no basta para el Jenkins LTS actual. Tu aplicación sigue
-compilando con `release 17`. El Java del controlador y el de la construcción son
-conceptos distintos. Puedes usar JDK 21 en ambos para este laboratorio.
-
-Descargar el WAR LTS desde:
-https://www.jenkins.io/download/ o
-https://get.jenkins.io/war-stable/latest/jenkins.war
-
-## 2. Arrancar Jenkins sin ocupar el puerto del backend
-
-Guardar el WAR **fuera del repositorio**. Desde su carpeta, en PowerShell:
-
-```powershell
-$env:JENKINS_HOME = "$HOME\jenkins-cruzroja"
 java -jar .\jenkins.war --httpPort=8090 --httpListenAddress=127.0.0.1
 ```
 
-En Linux:
+En Linux, usar `java -jar jenkins.war` con los mismos argumentos.
+Abrir http://localhost:8090, completar el asistente y mantener autenticación,
+CSRF y sandbox habilitados. No ejecutar código de PR no revisadas con secretos
+ni acceso a Docker: Docker otorga privilegios elevados.
 
-```bash
-export JENKINS_HOME="$HOME/jenkins-cruzroja"
-java -jar jenkins.war --httpPort=8090 --httpListenAddress=127.0.0.1
-```
+### Herramientas y credencial de Jenkins
 
-Abrir **http://localhost:8090**. Usar la contraseña inicial indicada en la consola,
-instalar los plugins sugeridos y crear un administrador con contraseña propia.
-No desactivar autenticación, CSRF ni el sandbox para hacer funcionar el ejemplo.
-8090 es Jenkins; 9000 SonarQube; 8083 la prueba del JAR.
-Para un servidor compartido, configurar acceso seguro/HTTPS y firewall antes de
-exponerlo: estos comandos lo publican intencionadamente solo en localhost.
+En **Manage Jenkins → Plugins**, comprobar Pipeline/Declarative, Git,
+Credentials Binding, Timestamper, JUnit, SonarQube Scanner y Pipeline: Stage View.
+HTML Publisher, NodeJS y Maven Integration no son necesarios.
 
-## 3. Plugins y herramientas
+En **Manage Jenkins → Tools**:
 
-Manage Jenkins -> Plugins. Comprobar:
+1. JDK llamado exactamente **`JAVA`**: directorio raíz del JDK, no `bin`.
+2. Scanner CLI llamado **`sonar-scanner`** (7.2.0.5079 o compatible).
 
-| Plugin | Uso |
+En **Credentials → System → Global**, crear **Secret text** con ID
+**`sonarqube-token`** y un token propio con permisos de análisis y lectura del
+proyecto. No copiar tokens del docente ni incluirlos en comandos/capturas.
+`SONAR_HOST_URL` se configura en `Jenkinsfile`; no se cambia la contraseña,
+el proyecto ni el Quality Gate del servidor existente.
+
+Node, Python, Chrome, Docker y `ZAP_HOME` deben estar disponibles **para el usuario
+del servicio Jenkins**, no solo en tu terminal. En Windows suele resultar más
+sencillo ejecutar el WAR con tu usuario que con LocalSystem. En Linux, una
+instalación Node mediante nvm en otro usuario no aparece en el PATH del servicio.
+
+## 2. Crear el job y ejecutar
+
+**New Item → Pipeline**, nombre sugerido `Convocatorias_Calidad`:
+
+| Campo | Valor |
 |---|---|
-| Pipeline (incluido Declarative) | Interpretar Jenkinsfile y ejecutar etapas |
-| Git | Checkout y consulta de cambios |
-| Credentials Binding | Inyectar token sin escribirlo en el código |
-| Timestamper | Añadir hora a Console Output con `timestamps()` |
-| JUnit | Publicar resultados y tendencias de pruebas |
-| SonarQube Scanner | Registrar la instalación de Scanner CLI |
-| Pipeline: Stage View | Mostrar el overview de etapas solicitado |
+| Definition | Pipeline script from SCM |
+| SCM | Git |
+| Repository URL | `https://github.com/kzenayuca/Convocatorias_CruzRoja.git` |
+| Branch Specifier | `*/development` |
+| Script Path | `Jenkinsfile` |
 
-No son obligatorios Maven Integration, JaCoCo antiguo ni HTML Publisher para este
-pipeline: Maven Wrapper ejecuta Maven y los reportes HTML/XML se archivan.
+Para revisar esta PR antes de integrarla, seleccionar temporalmente
+`*/ci/consolidar-validaciones-jenkins`; luego volver a `*/development`.
+No lanzar análisis concurrentes de ramas distintas sobre el mismo proyecto
+Sonar Community.
 
-Manage Jenkins -> Tools:
+Guardar y pulsar **Build Now**. Después `pollSCM` consulta cambios aproximadamente
+cada cinco minutos. Jenkins debe estar encendido; no hacen falta commits vacíos
+ni un webhook público.
 
-1. **JDK:** crear una instalación llamada exactamente **`JAVA`**. Indicar el
-   directorio raíz de un JDK completo (no `bin`), preferiblemente tu JDK 21.
-2. **SonarQube Scanner:** crear una instalación llamada **`sonar-scanner`**.
-   Seleccionar Scanner CLI **7.2.0.5079** mediante instalador, o indicar su carpeta
-   descomprimida si no aparece en la lista. No indicar la carpeta del servidor.
-3. Git debe estar instalado/detectado. Maven se obtiene mediante `mvnw` del repo.
+## 3. Etapas y resultados
 
-Si utilizas agentes remotos, herramientas, Python y Docker deben estar disponibles
-en el agente elegido, no solamente en el controlador. Configurar las ubicaciones
-de herramientas por nodo cuando Windows y Linux tengan rutas distintas.
-Las tres pruebas de herramientas del bootstrap Bash se ejecutan solo en POSIX:
-en Windows se omiten explícitamente, pues Jenkins usa `retry` nativo con `mvnw.cmd`.
-No son pruebas omitidas del código Java de negocio.
-
-## 4. SonarQube y credencial
-
-Iniciar el SonarQube del laboratorio y esperar:
-
-```powershell
-Invoke-RestMethod http://localhost:9000/api/system/status
-```
-
-En Linux: `curl --fail http://localhost:9000/api/system/status`.
-Debe indicar `UP`. Comprobar/crear el proyecto con clave **`convocatorias`**.
-Generar un token con permisos de analizar y consultar ese proyecto.
-
-Jenkins -> Manage Jenkins -> Credentials -> System -> Global credentials:
-
-- Kind: **Secret text**.
-- Secret: tu token local (no el token copiado del ejemplo del docente).
-- ID: **`sonarqube-token`**.
-
-El pipeline inyecta `SONAR_TOKEN` solo durante el análisis. No lo pega en comandos,
-Groovy, propiedades ni artefactos. Nunca compartir capturas con tokens.
-Si el token del ejemplo fuera una credencial real, su propietario debe revocarlo.
-
-El servidor se configura en `Jenkinsfile`:
-
-```groovy
-SONAR_HOST_URL = 'http://localhost:9000'
-```
-
-`localhost` significa **el equipo del agente**. Si Sonar está en otra máquina,
-reemplazar esa dirección por la URL segura y accesible desde el agente.
-Se usa CLI con espera del Gate, no `waitForQualityGate`; por tanto no hace falta
-configurar un webhook Sonar -> Jenkins para este pipeline.
-Los reportes usan `sonar-project.properties`, el mismo alcance full-stack de Actions.
-Antes del scanner se exige que existan ambos reportes de cobertura y no estén vacíos.
-
-## 5. Crear el job desde Git
-
-Dashboard -> New Item -> nombre **`Convocatorias_Backend`** -> **Pipeline**.
-
-En Pipeline:
-
-- Definition: **Pipeline script from SCM**.
-- SCM: Git.
-- Repository URL: `https://github.com/kzenayuca/Convocatorias_CruzRoja.git`.
-- Credentials Git: ninguna para leer el repositorio público.
-- Branch Specifier: **`*/development`**, después de integrar la PR.
-- Script Path: **`Jenkinsfile`**.
-
-Para validar la PR antes de integrarla, un administrador puede seleccionar
-temporalmente **`*/ci/jenkins-backend`**, tras revisar el código. Después volver
-a `*/development`. No ejecutar Jenkinsfile de forks desconocidos con credenciales.
-Sonar Community usa una rama de proyecto: no configurar análisis concurrentes de
-ramas distintas sobre el mismo proyecto persistente.
-
-Guardar y hacer **Build Now** para la primera ejecución. El pipeline declara
-`pollSCM('H/5 * * * *')`: después revisa cambios aproximadamente cada cinco minutos
-y construye cuando encuentra cambios, siempre que Jenkins esté funcionando.
-Esto sirve en localhost sin exponer un webhook de GitHub. No crear commits vacíos
-solo para simular automatización.
-
-## 6. Etapas que debes ver
-
-| Etapa | Resultado esperado |
+| Etapa | Control |
 |---|---|
-| Git Checkout | Commit identificado en la consola |
-| Preparar herramientas | Java/Python/Node/npm/Docker disponibles y pruebas de herramientas |
-| Instalar frontend | Lockfile instalado y proveedor de cobertura temporal de igual versión que Vitest |
-| Validar TypeScript | `tsc --noEmit` sin errores |
-| Pruebas frontend y cobertura | Vitest, JUnit XML y LCOV para Sonar |
-| Construccion frontend | Build Vite de producción |
-| Construccion Maven | Spotless y compilación exitosas |
-| PostgreSQL aislado | Contenedor propio listo, puerto dinámico |
-| Pruebas y JaCoCo | JUnit real, sin contar omitidas como aprobadas |
-| Preparar analisis Java | Librerías copiadas para Scanner CLI |
-| SonarQube full-stack y Quality Gate | Backend/frontend procesados, JaCoCo/LCOV importados y Gate exportado |
-| Publicar JAR | JAR descargable con fingerprint |
-| Publicar frontend | `frontend/dist` descargable con fingerprint |
-| Probar JAR en 8083 | HTTP 200 y `status UP`, cierre del proceso propio |
-| Prueba de performance JMeter | 10 usuarios concurrentes x 10 solicitudes al endpoint de salud; CSV JTL e informe HTML archivados |
+| Preparar | Checkout, herramientas, pruebas Python y dependencias desde lockfiles |
+| Construir y probar | TypeScript, Vitest/LCOV, build Vite, Spotless, JUnit/ArchUnit y JaCoCo |
+| Selenium | Chrome headless, `BrowserTest` completo sobre JAR y Vite |
+| API Newman | Cuatro colecciones BDD, requests y aserciones completos, cuatro JUnit |
+| SonarQube y Quality Gate | Análisis full-stack, cobertura y evidencia del Gate |
+| JMeter | Salud + recorrido JWT con contratos y presupuesto de regresión |
+| OWASP ZAP | OpenAPI, comprobación autenticada, spider y escaneo activo acotado |
+| Artefactos de validación | JAR y `frontend/dist`; no se despliegan |
 
-Si el puerto 8083 está ocupado, el build falla: no mata la aplicación ajena.
+Selenium y Newman van **antes de SonarQube**, de modo que un Gate rojo no oculte
+esas pruebas. Las etapas son secuenciales: un fallo anterior detiene las siguientes;
+no afirmar que una etapa omitida fue aprobada. El timeout global es 45 minutos,
+un límite de seguridad, no una promesa de duración.
 
-## Prueba de performance con JMeter
+### Aislamiento y limpieza
 
-La etapa `Prueba de performance JMeter` arranca el JAR del build en `127.0.0.1:8084`
-contra el mismo PostgreSQL temporal etiquetado para esa ejecución. Comprueba el
-endpoint público `/api/v1/health` con 10 usuarios concurrentes y 10 iteraciones
-por usuario. El plan está en `performance/jmeter/health-load-test.jmx`; exige HTTP
-200 y `status=UP`. JMeter 5.6.3 se descarga en el primer build y se valida con
-SHA-512 antes de extraerlo. No se guardan herramientas en el repositorio.
+- Cada build identifica sus contenedores con `BUILD_URL` y una etiqueta de dueño.
+- Integración, Selenium, Newman, JMeter y ZAP tienen **bases diferentes**.
+- PostgreSQL y los procesos HTTP usan puertos dinámicos de `127.0.0.1`.
+- Los helpers verifican la propiedad de la base antes de usar `local-demo` y
+  antes de permitir escrituras Newman; no aceptan una URL de base personal.
+- Los procesos se mantienen dentro de una misma invocación Python y se cierran
+  con sus handles, sin PID persistidos, `dontKillMe`, `taskkill /IM` ni matar puertos.
+- `finally` limpia procesos/base; el `post` vuelve a retirar solo contenedores
+  etiquetados del build. No se ejecuta `docker system prune` ni se borran volúmenes ajenos.
+- Un cierre forzado del sistema puede impedir cualquier `finally`/`post`: revisar
+  contenedores del build fallido; no usar limpiezas globales.
 
-Jenkins archiva `backend/target/performance/results/health-load-test.jtl` y el
-reporte HTML `backend/target/performance/report/index.html`. El resultado sirve
-como línea base del endpoint de salud; no representa la carga de flujos de negocio
-autenticados ni fija un SLA de latencia. Si el puerto 8084 está ocupado, el build
-falla sin detener procesos ajenos. El agente necesita acceso a Internet para la
-primera descarga de JMeter y acceso a Docker como ya requiere el PostgreSQL aislado.
-PostgreSQL se retira al finalizar, verificando una etiqueta que identifica al build.
-No se utilizan `docker system prune`, limpieza de volúmenes personales ni resets Git.
-La política del job retiene hasta 20 builds y artefactos de hasta 10 builds.
+Se limpian únicamente `backend/target`, `frontend/dist` y `frontend/coverage` al
+comenzar. Se conservan las cachés de Maven, npm, Selenium y JMeter del usuario.
+JMeter 5.6.3 se verifica con SHA-512 al descargar; `JMETER_HOME` permite reutilizar
+una instalación existente. Newman **6.2.1** está fijado en `tools/ci/package-lock.json`.
 
-El formato Java usa LF explícito en `.gitattributes` y Spotless para evitar
-diferencias Windows/Linux. Usar un checkout nuevo de Jenkins para la primera
-ejecución; no reformatear masivamente el trabajo del equipo en una carpeta antigua.
-Al comenzar se limpian solo `backend/target`, `frontend/dist` y `frontend/coverage`,
-que son salidas generadas. Si falla el
-checkout no se archivan reportes anteriores. La prueba del JAR también verifica
-que su URL PostgreSQL corresponda al contenedor etiquetado de ese mismo build.
+### Reportes independientes
 
-## 7. Evidencias para el docente
-
-1. **Stages:** captura del job y sus etapas reales.
-2. **Console Output:** abrir el build -> Console Output -> vista de texto completo
-   (`<BUILD_URL>consoleText`) y guardar el log.
-3. **Test Result:** cantidades, suites, fallos y omitidas publicadas por JUnit.
-4. **Artifacts:** JAR, JaCoCo HTML/XML, resumen, issues CSV/JSON, Gate y procedencia.
-5. **SonarQube:** abrir el dashboard local, fecha, hallazgos y cobertura.
-
-`provenance.json` identifica `provider: jenkins`, el commit y el enlace al build;
-no se presenta un resultado de GitHub como si lo hubiera producido Jenkins.
-El JAR solo corre durante su prueba: no quedará escuchando en 8083 al terminar.
-Si se exige una aplicación publicada permanentemente, eso es otra etapa de
-despliegue con servicio/base propios; no dejar un `java -jar` bloqueando el build.
-
-Un Gate rechazado hace fallar Jenkins, pero se conservan las evidencias. No reducir
-umbrales para aparentar un verde. En un primer análisis, `OK` con condiciones vacías
-no demuestra evaluación efectiva de código nuevo ni ausencia de defectos.
-No sumar coberturas backend/E2E ni afirmar TDD solo porque existan pruebas.
-
-## 8. Job funcional Selenium (`Convocatorias_Funcionales`)
-
-Selenium tiene su propio job para no depender de SonarQube ni modificar el
-pipeline del equipo. No necesita la credencial `sonarqube-token` ni el scanner;
-sí la herramienta JDK **`JAVA`**.
-
-Dashboard -> New Item -> nombre **`Convocatorias_Funcionales`** -> **Pipeline**:
-
-- Definition: **Pipeline script from SCM**, SCM Git, la misma URL del repositorio.
-- Branch Specifier: **`*/development`** (o la rama revisada que se esté validando).
-- Script Path: **`Jenkinsfile.e2e`**.
-- Ejecutar con **Build Now**. No declara `pollSCM`: se lanza cuando se necesita evidencia.
-
-| Etapa | Resultado esperado |
+| Suite | Evidencia |
 |---|---|
-| Git Checkout | Commit identificado; solo se limpia `backend/target` |
-| Verificar herramientas | Java, Python, Docker, Node >=22.12, npm y Chrome disponibles; pruebas de `tools/` |
-| Instalar frontend | `npm ci` del lockfile |
-| Empaquetar JAR | `-DskipTests package`: las pruebas unitarias son del pipeline principal |
-| Pruebas funcionales Selenium | `BrowserTest` ejecutado completo, sin omitidas |
+| Backend | `backend/target/surefire-reports`, `site/jacoco` |
+| Frontend | `frontend/coverage` (JUnit y LCOV) |
+| Selenium | `backend/target/e2e-reports`, capturas `*-failure.png` |
+| Newman | `backend/target/postman/*.xml` |
+| Procesos temporales | `backend/target/jenkins-evidence/*-backend.log`, `*-frontend.log` |
+| JMeter | `backend/target/performance/results`, `performance/report` |
+| ZAP | `backend/target/security/reports` (HTML, JSON y ejecución saneada) |
+| SonarQube | `backend/target/sonar-evidence`, resumen/procedencia |
 
-La última etapa ejecuta `tools/jenkins_ci.py e2e`:
+Selenium usa `-Pe2e`: no sobrescribe Surefire/JaCoCo de integración.
+**No se mide cobertura E2E en Jenkins**; Actions la mide por separado.
+No sumar porcentajes de cobertura. `Jenkinsfile.e2e` se conserva como entrada
+diagnóstica compatible para jobs anteriores, pero no se necesita otro job.
 
-1. Crea un PostgreSQL propio del build (`convocatorias-ci-<hash>-e2e`, etiquetado,
-   sin volúmenes) con los datos `local-demo`.
-2. Arranca el JAR y Vite en **puertos libres de `127.0.0.1`**; nunca usa 8080 ni
-   5173, así que no choca con tu entorno de desarrollo.
-3. Ejecuta `BrowserTest` con Chrome headless. La etapa falla si el reporte JUnit
-   está vacío o tiene omitidas, aunque Maven diga `BUILD SUCCESS`.
-4. Detiene API, Vite y la base al terminar, falle o no. El `post` ejecuta además
-   `db-stop`, que retira la base `-e2e` si el build se abortó.
+Newman usa las colecciones existentes en orden Membresía → Administración →
+Operaciones → Comunicaciones con `allowWrites=true` exclusivamente sobre su base
+desechable. No ejecutar estas escrituras contra tu base habitual.
 
-No mide cobertura E2E (`-Djacoco.skip=true`): esa medición queda en Actions.
+### JMeter y ZAP: alcance real
 
-**Evidencias para el docente:**
+Se conserva `health-load-test.jmx`: 100 peticiones a `/api/v1/health`.
+`journey.jmx` añade 10 usuarios × 3 vueltas de login, listado paginado, detalle
+y horas personales (120 muestras), con validaciones HTTP/JSON. Tokens solo en
+memoria, no en JTL. `performance/jmeter/thresholds.json` exige todas las muestras,
+cero errores y P95 ≤ 5000 ms por operación. Es un presupuesto inicial de regresión
+local, **no un SLA ni una prueba de capacidad máxima**.
 
-1. **Stages** del job `Convocatorias_Funcionales` con las cinco etapas en verde.
-2. **Console Output** completo (`<BUILD_URL>consoleText`): commit, versiones de
-   herramientas y la línea `Selenium: N pruebas ejecutadas sin omitir.`
-3. **Test Result:** suite `BrowserTest` con sus pruebas, cero fallos y cero omitidas.
-4. **Artifacts:** `jenkins-evidence/e2e-backend.log`, `jenkins-evidence/e2e-frontend.log`,
-   `surefire-reports/` y, si hubo fallos, las capturas `*-failure.png`.
+ZAP usa únicamente los dos orígenes temporales del build. Comprueba `/auth/me`
+con JWT, importa OpenAPI y escanea API/frontend de forma acotada.
+`security/zap/policy.json` bloquea riesgos altos; medios/bajos quedan para revisión.
+El plan con JWT y la sesión son temporales y no se archivan. Los reportes se sanean.
+Se escanea Vite porque las pruebas actuales dependen del módulo `/src/api.ts`;
+esto **no representa un despliegue de producción** ni certifica seguridad completa.
 
-No presentar el job `funcionales` de Actions como si fuera esta ejecución de Jenkins.
+## 4. Evidencias y diagnóstico
 
-## 9. Fallos frecuentes
+Entregar **Stages**, **Console Output**, **Test Result** y artefactos del build
+real, identificando commit y `BUILD_URL`. Los reportes de Sonar incluyen procedencia.
+Una ejecución verde de GitHub Actions **no demuestra** que Jenkins/JMeter/ZAP hayan
+ejecutado estas etapas. Las pruebas Python comprueban contratos del runner,
+no sustituyen PostgreSQL, Chrome ni un escaneo real.
 
-| Síntoma | Revisar |
+| Fallo | Revisar |
 |---|---|
-| `JAVA` o `sonar-scanner` no encontrado | Nombres exactos en Tools y ubicación en el agente |
-| Jenkins no inicia con Java 17 | Usar JDK 21/25 compatible con el LTS instalado |
-| Docker no conecta en Windows | Docker Desktop iniciado, Linux containers y mismo usuario |
-| Python no encontrado | PATH del usuario/agente; reiniciar Jenkins tras cambiarlo |
-| Sonar no responde | Servidor UP y URL accesible desde el agente |
-| HTTP 401/403 | Credencial vigente, proyecto existente, análisis y lectura permitidos |
-| Falla Spotless en Windows | Checkout nuevo con LF, no omitir el control para ocultarlo |
-| Gate rojo | Condiciones reales del JSON y hallazgos del dashboard |
-| Esperando agente | Nodo conectado y ejecutores disponibles |
-| `node: not found` solo en Jenkins | Node instalado con nvm en tu home; instalarlo para todo el sistema |
-| Selenium no encuentra Chrome/driver | Chrome instalado e Internet para Selenium Manager en el agente |
-| Selenium falla solo en Jenkins | `e2e-backend.log`, `e2e-frontend.log` y capturas `*-failure.png` |
+| Herramienta no encontrada | PATH/Tools del usuario Jenkins; reiniciar tras cambiar entorno |
+| Docker no conecta | Docker Desktop, Linux containers y permisos del usuario |
+| Selenium | Chrome/descarga driver, logs E2E y capturas |
+| Newman | Test Result por módulo, `api-backend.log` |
+| Sonar 401/403 | Token propio y permisos; servidor UP y proyecto existente |
+| Quality Gate rojo | JSON/dashboard reales; no debilitar condiciones para mostrar verde |
+| JMeter | JTL, resúmenes de muestras/errores/P95 y logs |
+| ZAP | `ZAP_HOME`, Java compatible, complementos y `execution.log` |
 
-**Validación:** las pruebas Python y la compilación/sintaxis pueden comprobarse
-sin Jenkins. El pipeline completo y su Overview solo quedan validados después
-de ejecutar este job en una instalación Jenkins configurada.
+Comprobación rápida sin infraestructura: `python -m unittest discover -s tools`
+(`python3` en Linux). La validación completa requiere ejecutar el job en Jenkins
+configurado en Windows y Linux; no se presenta la comprobación de scripts como esa evidencia.

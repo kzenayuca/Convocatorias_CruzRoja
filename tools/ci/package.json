@@ -1,0 +1,7 @@
+{
+  "name": "convocatorias-ci",
+  "private": true,
+  "description": "Herramientas de pruebas, no dependencias del frontend",
+  "engines": { "node": ">=22.12.0" },
+  "dependencies": { "newman": "6.2.1" }
+}
