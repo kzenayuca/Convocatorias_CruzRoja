@@ -290,7 +290,7 @@ class OpenApiDocumentationTest {
         var replacementModel = spec.at(replacement.path("$ref").asText().substring(1));
         assertTrue(replacementModel.path("properties").has("reason"));
         assertFalse(replacementModel.path("properties").has("year"));
-        assertNotEquals(annual.path("$ref").asText(), replacement.path("$ref").asText());
+        assertNotEquals(annualRequestSchema.path("$ref").asText(), replacement.path("$ref").asText());
         var profile =
                 schemas.findValues("properties").stream()
                         .filter(node -> node.has("occupation") && node.has("graduated"))
