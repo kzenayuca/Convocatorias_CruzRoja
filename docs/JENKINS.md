@@ -18,7 +18,10 @@ El usuario que ejecuta Jenkins necesita:
 - Docker con contenedores Linux (Docker Desktop iniciado en Windows).
 - Chrome instalado; Selenium Manager descarga/cachea el driver compatible.
 - El SonarQube del laboratorio en `http://localhost:9000`, proyecto `convocatorias`.
-- OWASP ZAP instalado. Definir **`ZAP_HOME`** como la carpeta con `zap.bat`/`zap.sh`.
+  Versiones probadas: **9.9 LTS** (9.9.8) y **25.1**. Crear un
+  *User token* (Mi cuenta → Seguridad) y guardarlo en Jenkins como credencial
+  *Secret text* `sonarqube-token`; nunca en el repositorio.
+- OWASP ZAP instalado (probado con **2.17.1**). Definir **`ZAP_HOME`** como la carpeta con `zap.bat`/`zap.sh`.
   Usar una distribución con Automation Framework, Replacer, OpenAPI, Spider,
   Active Scan Rules y Report Generation. La pipeline no instala complementos
   ni modifica una sesión ZAP personal. ZAP puede requerir un Java más reciente
