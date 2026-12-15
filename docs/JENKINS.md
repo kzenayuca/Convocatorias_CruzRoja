@@ -25,7 +25,10 @@ GitHub (development) -> Jenkins -> compilación Maven
 - SonarQube es el servidor del laboratorio: no se cambia su contraseña, no se
   elimina su información ni se crea un servidor temporal.
 - Backend y frontend: importa JaCoCo y LCOV en un mismo análisis SonarQube.
-  Selenium conserva su job funcional en Actions; no se ejecuta en Jenkins.
+- Selenium **no** es una etapa de este pipeline: corre en el job aparte
+  `Convocatorias_Funcionales` (`Jenkinsfile.e2e`, [sección 8](#8-job-funcional-selenium-convocatorias_funcionales)),
+  sin SonarQube, para que un Quality Gate rojo no impida las pruebas funcionales.
+  Actions conserva además su job `funcionales`.
 - No hay despliegue permanente a producción. El JAR se publica como artefacto y
   se prueba en 8083 durante el build; después se detiene deliberadamente.
 
@@ -36,6 +39,9 @@ instalar controlador/agentes y SonarQube en un servidor compartido disponible.
 ## 1. Preparar el entorno
 
 Necesitas Git, Python 3.10+, Docker con contenedores Linux y acceso a Internet.
+Para el job funcional, además Google Chrome: Selenium Manager descarga el
+ChromeDriver compatible en la caché del usuario del agente (Linux con paquete apt:
+`/var/lib/jenkins/.cache/selenium`). Chrome corre headless: no hace falta Xvfb.
 En Windows, iniciar Docker Desktop **antes** de arrancar Jenkins y comprobar:
 
 ```powershell
@@ -48,7 +54,10 @@ npm --version
 ```
 
 En Linux, utilizar `python3` en lugar de `python`. El usuario del agente debe poder
-ejecutar Docker. Ese acceso tiene privilegios elevados: usar una máquina/cuenta
+ejecutar Docker. Node instalado con nvm en tu carpeta personal **no** es visible
+para el servicio `jenkins`: instalar Node.js 22 para todo el sistema (NodeSource o
+paquete oficial) y comprobar con `sudo -u jenkins node --version`.
+El acceso a Docker tiene privilegios elevados: usar una máquina/cuenta
 dedicada sin secretos personales, no ejecutar código de PR no confiables.
 En Windows es más sencillo el WAR con tu usuario que un servicio LocalSystem:
 ese servicio puede no tener acceso a Docker Desktop ni al PATH de tu sesión.
@@ -247,7 +256,52 @@ umbrales para aparentar un verde. En un primer análisis, `OK` con condiciones v
 no demuestra evaluación efectiva de código nuevo ni ausencia de defectos.
 No sumar coberturas backend/E2E ni afirmar TDD solo porque existan pruebas.
 
-## 8. Fallos frecuentes
+## 8. Job funcional Selenium (`Convocatorias_Funcionales`)
+
+Selenium tiene su propio job para no depender de SonarQube ni modificar el
+pipeline del equipo. No necesita la credencial `sonarqube-token` ni el scanner;
+sí la herramienta JDK **`JAVA`**.
+
+Dashboard -> New Item -> nombre **`Convocatorias_Funcionales`** -> **Pipeline**:
+
+- Definition: **Pipeline script from SCM**, SCM Git, la misma URL del repositorio.
+- Branch Specifier: **`*/development`** (o la rama revisada que se esté validando).
+- Script Path: **`Jenkinsfile.e2e`**.
+- Ejecutar con **Build Now**. No declara `pollSCM`: se lanza cuando se necesita evidencia.
+
+| Etapa | Resultado esperado |
+|---|---|
+| Git Checkout | Commit identificado; solo se limpia `backend/target` |
+| Verificar herramientas | Java, Python, Docker, Node >=22.12, npm y Chrome disponibles; pruebas de `tools/` |
+| Instalar frontend | `npm ci` del lockfile |
+| Empaquetar JAR | `-DskipTests package`: las pruebas unitarias son del pipeline principal |
+| Pruebas funcionales Selenium | `BrowserTest` ejecutado completo, sin omitidas |
+
+La última etapa ejecuta `tools/jenkins_ci.py e2e`:
+
+1. Crea un PostgreSQL propio del build (`convocatorias-ci-<hash>-e2e`, etiquetado,
+   sin volúmenes) con los datos `local-demo`.
+2. Arranca el JAR y Vite en **puertos libres de `127.0.0.1`**; nunca usa 8080 ni
+   5173, así que no choca con tu entorno de desarrollo.
+3. Ejecuta `BrowserTest` con Chrome headless. La etapa falla si el reporte JUnit
+   está vacío o tiene omitidas, aunque Maven diga `BUILD SUCCESS`.
+4. Detiene API, Vite y la base al terminar, falle o no. El `post` ejecuta además
+   `db-stop`, que retira la base `-e2e` si el build se abortó.
+
+No mide cobertura E2E (`-Djacoco.skip=true`): esa medición queda en Actions.
+
+**Evidencias para el docente:**
+
+1. **Stages** del job `Convocatorias_Funcionales` con las cinco etapas en verde.
+2. **Console Output** completo (`<BUILD_URL>consoleText`): commit, versiones de
+   herramientas y la línea `Selenium: N pruebas ejecutadas sin omitir.`
+3. **Test Result:** suite `BrowserTest` con sus pruebas, cero fallos y cero omitidas.
+4. **Artifacts:** `jenkins-evidence/e2e-backend.log`, `jenkins-evidence/e2e-frontend.log`,
+   `surefire-reports/` y, si hubo fallos, las capturas `*-failure.png`.
+
+No presentar el job `funcionales` de Actions como si fuera esta ejecución de Jenkins.
+
+## 9. Fallos frecuentes
 
 | Síntoma | Revisar |
 |---|---|
@@ -260,6 +314,9 @@ No sumar coberturas backend/E2E ni afirmar TDD solo porque existan pruebas.
 | Falla Spotless en Windows | Checkout nuevo con LF, no omitir el control para ocultarlo |
 | Gate rojo | Condiciones reales del JSON y hallazgos del dashboard |
 | Esperando agente | Nodo conectado y ejecutores disponibles |
+| `node: not found` solo en Jenkins | Node instalado con nvm en tu home; instalarlo para todo el sistema |
+| Selenium no encuentra Chrome/driver | Chrome instalado e Internet para Selenium Manager en el agente |
+| Selenium falla solo en Jenkins | `e2e-backend.log`, `e2e-frontend.log` y capturas `*-failure.png` |
 
 **Validación:** las pruebas Python y la compilación/sintaxis pueden comprobarse
 sin Jenkins. El pipeline completo y su Overview solo quedan validados después
