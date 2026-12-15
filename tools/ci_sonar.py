@@ -30,10 +30,10 @@ def properties(path):
 class Sonar:
     def __init__(self, url, token=None, password=None):
         self.url = url.rstrip("/")
-        self.authorization = (
-            "Bearer " + token if token else
-            "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
-        )
+        # A token as Basic user with an empty password works on SonarQube 9.9 LTS and on
+        # 10.x/25.x; "Bearer" is rejected with HTTP 401 before SonarQube 10.
+        credentials = f"{token}:" if token else f"admin:{password}"
+        self.authorization = "Basic " + base64.b64encode(credentials.encode()).decode()
 
     def request(self, path, data=None):
         body = urllib.parse.urlencode(data).encode() if data is not None else None

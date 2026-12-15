@@ -61,14 +61,23 @@ public class AccountsUseCases extends UseCaseSupport {
             Objects.requireNonNull(profile);
             required(password, 72, "Contraseña");
             valid(password.length() >= 8, "La contraseña requiere 8 caracteres.");
-            required(phone, 30, "Teléfono");
+            phoneNumber(phone);
         }
     }
 
     public record Phone(String phone) {
         public Phone {
-            required(phone, 30, "Teléfono");
+            phoneNumber(phone);
         }
+    }
+
+    /** Solo números de teléfono: 6 a 15 dígitos con +, espacios, guiones o paréntesis. */
+    static void phoneNumber(String phone) {
+        required(phone, 30, "Teléfono");
+        var digits = phone.chars().filter(Character::isDigit).count();
+        valid(
+                phone.matches("^\\+?[0-9 ()-]+$") && digits >= 6 && digits <= 15,
+                "Teléfono no válido: use solo dígitos, +, espacios, guiones o paréntesis.");
     }
 
     public record Review(
