@@ -58,6 +58,47 @@ $env:TEST_DB_PASSWORD = "convocatorias"
 
 La base debe existir y ser **exclusiva de pruebas**. Los fixtures crean y modifican datos.
 
+### PostgreSQL desechable e independiente
+
+Para no tocar la base habitual ni su volumen, puede iniciarse un contenedor separado
+con almacenamiento temporal y puerto propio:
+
+```powershell
+docker run --detach --rm --name convocatorias-test-isolated `
+  --publish 127.0.0.1:55433:5432 `
+  --tmpfs /var/lib/postgresql/data `
+  --env POSTGRES_DB=convocatorias_test `
+  --env POSTGRES_USER=convocatorias `
+  --env POSTGRES_PASSWORD=convocatorias `
+  postgres:16.4-alpine
+
+# Comprobar que responde antes de ejecutar Maven:
+docker exec convocatorias-test-isolated pg_isready -U convocatorias -d convocatorias_test
+
+$env:TEST_DB_URL = "jdbc:postgresql://127.0.0.1:55433/convocatorias_test"
+$env:TEST_DB_USER = "convocatorias"
+$env:TEST_DB_PASSWORD = "convocatorias"
+# Desde backend:
+.\mvnw.cmd -B -ntp -Pquality clean verify
+```
+
+Las credenciales anteriores son solo para este contenedor local desechable. El puerto 55433
+evita interferir con PostgreSQL habitual en 5433. Si `pg_isready` todavía no responde,
+esperar al arranque y repetir esa comprobación antes de lanzar Maven.
+En WSL con Docker Desktop, usar `docker.exe` si la integración Linux no está habilitada;
+la dirección accesible desde WSL puede diferir de `127.0.0.1` según su configuración de red.
+
+Al terminar:
+
+```powershell
+docker stop convocatorias-test-isolated
+Remove-Item Env:TEST_DB_URL, Env:TEST_DB_USER, Env:TEST_DB_PASSWORD
+```
+
+`--rm` y `--tmpfs` eliminan únicamente el contenedor de pruebas y sus datos al detenerlo.
+No ejecutar `docker compose down -v` ni borrar el volumen de la base habitual.
+Estas variables duran en la terminal actual; no se guardan en `.env` ni en Git.
+
 Desde `frontend`:
 
 ```bash
@@ -133,6 +174,10 @@ Antes de uso real: HTTPS, credenciales, copias/restauración, retención y conse
 No hay recuperación de contraseña, QR, firma digital, certificación automática de cursos ni reserva de stock.
 
 ## Publicar una rama revisada
+
+La única rama de integración es `development`; `main` conserva la versión estable.
+El flujo es `feature/*` o `refactor/*` → PR a `development` → PR de promoción a `main`.
+No se mantiene una segunda rama de integración.
 
 Revisar diferencias y pruebas antes de guardar o publicar:
 

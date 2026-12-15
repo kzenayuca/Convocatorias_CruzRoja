@@ -2,9 +2,9 @@ name: CI · arquitectura y regresión
 
 on:
   push:
-    branches: [main, development, dev, 'refactor/**']
+    branches: [main, development, 'refactor/**']
   pull_request:
-    branches: [main, development, dev]
+    branches: [main, development]
   workflow_dispatch:
 
 permissions:
