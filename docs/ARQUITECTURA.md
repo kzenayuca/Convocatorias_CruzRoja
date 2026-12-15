@@ -61,7 +61,7 @@ Cada contrato tiene un proveedor responsable de su significado y consumidores id
 | NotificationPublisher | Comunicaciones | Módulos que generan avisos | Implementado; persiste dentro de la transacción |
 | VolunteerEligibility | Membresía | Operaciones | Implementado previamente; condición, habilitación anual y cuentas activas |
 | Consulta de nombres/destinatarios | Membresía | Operaciones y Comunicaciones | Pendiente: existen proyecciones sobre users |
-| Consulta de compromisos futuros | Operaciones | Membresía | Pendiente para conservación de ciclos al graduar |
+| Consulta de compromisos futuros | Operaciones | Membresía | Implementada en `ServiceParticipation.commitmentYears`; conserva ciclos al graduar |
 
 `shared` es principalmente un espacio neutral de contratos; no se considera automáticamente un
 Shared Kernel de dominio ni debe acumular reglas de los cuatro contextos.
@@ -96,10 +96,12 @@ se mapee en Administración y que el adaptador de graduación no use ORM/JDBC.
 Esto no inspecciona SQL/JPQL arbitrario ni reemplaza una revisión de propiedad de datos.
 Las clases públicas y subpaquetes por capa no ofrecen todavía aislamiento completo de compilación.
 
-Siguientes entregas: directorio y destinatarios, revisión de lecturas residuales de perfiles y,
-por último, conservación de compromisos al graduar. La elegibilidad/ciclo anual ya usa
+Siguientes entregas: directorio y destinatarios y revisión de lecturas residuales de perfiles.
+La conservación de compromisos al graduar ya usa `ServiceParticipation.commitmentYears`.
+La elegibilidad/ciclo anual ya usa
 `VolunteerEligibility`; no se vuelve a implementar. Cada migración debe preservar contratos HTTP, atomicidad y bloqueos.
-Persisten mapas no tipados, acoplamientos SQL y transacciones por nombres de métodos.
+Persisten mapas no tipados y acoplamientos SQL. Las transacciones de casos de uso se
+seleccionan mediante `@WriteTransaction`, no por nombres de métodos.
 No se afirma que el rediseño completo esté terminado.
 
 ## Capas y dependencias
