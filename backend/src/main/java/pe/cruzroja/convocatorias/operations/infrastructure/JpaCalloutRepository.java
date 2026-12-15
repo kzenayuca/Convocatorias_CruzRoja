@@ -46,6 +46,7 @@ public class JpaCalloutRepository implements CalloutRepository {
         this.callouts = callouts;
         this.legacy = new JdbcCalloutRepository(db, volunteers);
     }
+
     // ---- Comandos migrados a JPA ----
 
     @Override

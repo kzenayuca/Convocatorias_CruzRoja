@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -133,6 +134,11 @@ public class JpaEnrollmentRepository implements EnrollmentRepository {
     @Override
     public List<UUID> commitments(UUID user) {
         return legacy.commitments(user);
+    }
+
+    @Override
+    public Set<Integer> confirmedServiceYears(UUID user, LocalDateTime from) {
+        return legacy.confirmedServiceYears(user, from);
     }
 
     @Override
