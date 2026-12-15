@@ -3,14 +3,58 @@ package pe.cruzroja.convocatorias.architecture;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.*;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.*;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
+import jakarta.persistence.Table;
 
 @AnalyzeClasses(
         packages = "pe.cruzroja.convocatorias",
         importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
+    @ArchTest
+    static final ArchRule hour_targets_are_mapped_only_by_administration =
+            classes()
+                    .that()
+                    .areAnnotatedWith(Table.class)
+                    .should(
+                            new ArchCondition<JavaClass>(
+                                    "map volunteer_hour_targets only inside administration") {
+                                @Override
+                                public void check(JavaClass type, ConditionEvents events) {
+                                    if ("volunteer_hour_targets"
+                                            .equals(type.getAnnotationOfType(Table.class).name())) {
+                                        events.add(
+                                                new SimpleConditionEvent(
+                                                        type,
+                                                        type.getPackageName()
+                                                                .startsWith(
+                                                                        "pe.cruzroja.convocatorias.administration."),
+                                                        type.getName()
+                                                                + " maps Administration's hour targets"));
+                                    }
+                                }
+                            });
+
+    @ArchTest
+    static final ArchRule graduation_settings_use_no_orm =
+            noClasses()
+                    .that()
+                    .implement(
+                            pe.cruzroja.convocatorias.operations.application.GraduationSettings
+                                    .class)
+                    .should()
+                    .dependOnClassesThat()
+                    .resideInAnyPackage(
+                            "jakarta.persistence..",
+                            "org.hibernate..",
+                            "org.springframework.data.jpa..",
+                            "org.springframework.jdbc..");
+
     @ArchTest
     static final ArchRule domain_is_framework_free =
             classes()
