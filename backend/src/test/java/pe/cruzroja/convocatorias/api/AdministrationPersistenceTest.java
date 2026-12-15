@@ -20,6 +20,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import pe.cruzroja.convocatorias.administration.domain.AdministrationRepository;
 import pe.cruzroja.convocatorias.administration.domain.HourTargets;
 import pe.cruzroja.convocatorias.operations.application.GraduationSettings;
+import pe.cruzroja.convocatorias.shared.application.HourTargetsQuery;
+import pe.cruzroja.convocatorias.shared.application.HourTargetsQuery.Condition;
 import pe.cruzroja.convocatorias.shared.application.NotFound;
 
 /** ORM contract against an exclusive PostgreSQL database; each fixture rolls back. */
@@ -41,6 +43,7 @@ class AdministrationPersistenceTest {
     @Autowired JdbcTemplate sql;
     @Autowired ObjectMapper json;
     @Autowired GraduationSettings graduationSettings;
+    @Autowired HourTargetsQuery targets;
 
     @Test
     void graduationSeesNewTargetsEvenAfterReadingThePreviousConfiguration() {
@@ -57,6 +60,12 @@ class AdministrationPersistenceTest {
 
                             assertEquals(151.25, graduationSettings.requiredHours(false));
                             assertEquals(211.75, graduationSettings.requiredHours(true));
+                            assertEquals(
+                                    new BigDecimal("151.25"),
+                                    targets.requiredHours(Condition.FORMACION));
+                            assertEquals(
+                                    new BigDecimal("211.75"),
+                                    targets.requiredHours(Condition.GRADUADO));
                             status.setRollbackOnly();
                         });
     }
