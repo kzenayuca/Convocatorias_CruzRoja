@@ -58,15 +58,6 @@
 | Yesenia ‹apellidos› | [@Yesenia15101](https://github.com/Yesenia15101) | Materiales | Pruebas de **performance con JMeter** en Jenkins, límites transaccionales explícitos (DA-03) |
 | David ‹apellidos› | [@AveatrussCode](https://github.com/AveatrussCode) | Comunicaciones | Pruebas de Comunicaciones, segregación de `AttendanceRepository` (M08), adaptadores JPA/JDBC (DA-06) |
 
-### Participación medida en el repositorio
-
-<p align="center"><img src="docs/img/diagramas/participacion.png" alt="Commits, issues y pull requests por integrante" width="90%"></p>
-
-> Datos obtenidos de `git log` y de la API de GitHub el 15/12/2026: **156 commits** (sin merges) en
-> `development`, **67 issues** (65 cerrados) y **80 pull requests**. Cada integrante tiene issues
-> asignados con **criterios de aceptación en forma de checklist** (`- [ ]`) que se marcan al completar la tarea.
-
----
 
 ## 2. 🎯 Propósito del proyecto
 
