@@ -210,6 +210,14 @@ pipeline {
                 }
             }
         }
+        stage('Prueba de performance JMeter') {
+            steps {
+                script {
+                    command('python3 tools/jenkins_ci.py performance-test',
+                            'python tools/jenkins_ci.py performance-test')
+                }
+            }
+        }
     }
     post {
         always {
@@ -221,7 +229,7 @@ pipeline {
                     if (cleanup != 0) {
                         unstable('No se pudo retirar PostgreSQL; revisar Console Output.')
                     }
-                    archiveArtifacts artifacts: 'backend/target/ci-summary.md,backend/target/surefire-reports/**,backend/target/site/jacoco/**,backend/target/sonar/report-task.txt,backend/target/sonar-evidence/**,backend/target/jenkins-evidence/**,frontend/coverage/**',
+                    archiveArtifacts artifacts: 'backend/target/ci-summary.md,backend/target/surefire-reports/**,backend/target/site/jacoco/**,backend/target/sonar/report-task.txt,backend/target/sonar-evidence/**,backend/target/jenkins-evidence/**,backend/target/performance/results/**,backend/target/performance/report/**,frontend/coverage/**',
                                      allowEmptyArchive: true
                 }
             }

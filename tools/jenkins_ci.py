@@ -160,6 +160,14 @@ def smoke_test():
 
 
 def main():
+    if len(sys.argv) == 2 and sys.argv[1] == "performance-test":
+        try:
+            from jenkins_performance import run
+            run()
+            return 0
+        except (KeyError, OSError, RuntimeError, subprocess.SubprocessError) as error:
+            print(f"Jenkins performance: {error}", file=sys.stderr)
+            return 1
     operations = {
         "db-start": db_start, "db-stop": db_stop,
         "sonar-check": sonar_check, "smoke-test": smoke_test,

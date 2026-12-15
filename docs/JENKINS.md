@@ -14,7 +14,7 @@ GitHub (development) -> Jenkins -> compilación Maven
                               -> JUnit + ArchUnit + JaCoCo
                               -> Scanner CLI -> SonarQube persistente
                               -> publicar JAR y frontend/dist
-                              -> arrancar JAR en 8083, comprobar salud y cerrarlo
+                              -> arrancar JAR, comprobar salud y ejecutar JMeter
 ```
 
 - Agente Windows o Linux: el pipeline selecciona `bat` o `sh` con `isUnix()`.
@@ -196,8 +196,25 @@ solo para simular automatización.
 | Publicar JAR | JAR descargable con fingerprint |
 | Publicar frontend | `frontend/dist` descargable con fingerprint |
 | Probar JAR en 8083 | HTTP 200 y `status UP`, cierre del proceso propio |
+| Prueba de performance JMeter | 10 usuarios concurrentes x 10 solicitudes al endpoint de salud; CSV JTL e informe HTML archivados |
 
 Si el puerto 8083 está ocupado, el build falla: no mata la aplicación ajena.
+
+## Prueba de performance con JMeter
+
+La etapa `Prueba de performance JMeter` arranca el JAR del build en `127.0.0.1:8084`
+contra el mismo PostgreSQL temporal etiquetado para esa ejecución. Comprueba el
+endpoint público `/api/v1/health` con 10 usuarios concurrentes y 10 iteraciones
+por usuario. El plan está en `performance/jmeter/health-load-test.jmx`; exige HTTP
+200 y `status=UP`. JMeter 5.6.3 se descarga en el primer build y se valida con
+SHA-512 antes de extraerlo. No se guardan herramientas en el repositorio.
+
+Jenkins archiva `backend/target/performance/results/health-load-test.jtl` y el
+reporte HTML `backend/target/performance/report/index.html`. El resultado sirve
+como línea base del endpoint de salud; no representa la carga de flujos de negocio
+autenticados ni fija un SLA de latencia. Si el puerto 8084 está ocupado, el build
+falla sin detener procesos ajenos. El agente necesita acceso a Internet para la
+primera descarga de JMeter y acceso a Docker como ya requiere el PostgreSQL aislado.
 PostgreSQL se retira al finalizar, verificando una etiqueta que identifica al build.
 No se utilizan `docker system prune`, limpieza de volúmenes personales ni resets Git.
 La política del job retiene hasta 20 builds y artefactos de hasta 10 builds.
