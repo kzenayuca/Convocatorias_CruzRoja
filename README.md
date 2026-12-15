@@ -54,9 +54,9 @@
 | Katherin Milagros Zenayuca Corimanya | [@kzenayuca](https://github.com/kzenayuca) | Membresía | Dueña del repositorio, *shared kernel* Maven, contratos entre Operaciones y Membresía (DA-01), refactorings M02–M05 |
 | Lizeth Angélica Tito Vilca | [@Lizzz7](https://github.com/Lizzz7) | Convocatorias | Integración Jenkins (P07), JWT + Swagger + Postman, consolidación de Selenium/Newman/JMeter/ZAP en una sola pipeline |
 | Natalie Marleny Lazo Paxi | [@Natslpx](https://github.com/Natslpx) | Asistencia | Pruebas funcionales **Selenium en Jenkins**, análisis SonarQube, refactorings de asistencia (M01, DA-04, SQ-03) |
-| Mikaela ‹apellidos› | [@mikaelf5](https://github.com/mikaelf5) | Administración | Pruebas de API con **Newman** en Jenkins, paginación del listado (DA-07) y caché por recurso en React (DA-08) |
-| Yesenia ‹apellidos› | [@Yesenia15101](https://github.com/Yesenia15101) | Materiales | Pruebas de **performance con JMeter** en Jenkins, límites transaccionales explícitos (DA-03) |
-| David ‹apellidos› | [@AveatrussCode](https://github.com/AveatrussCode) | Comunicaciones | Pruebas de Comunicaciones, segregación de `AttendanceRepository` (M08), adaptadores JPA/JDBC (DA-06) |
+| Micaela Belén Uribe Zúñiga | [@mikaelf5](https://github.com/mikaelf5) | Administración | Pruebas de API con **Newman** en Jenkins, paginación del listado (DA-07) y caché por recurso en React (DA-08) |
+| Sharmely Yesenia Quispe Chávez | [@Yesenia15101](https://github.com/Yesenia15101) | Materiales | Pruebas de **performance con JMeter** en Jenkins, límites transaccionales explícitos (DA-03) |
+| David Augusto Quispe Lloccallasi | [@AveatrussCode](https://github.com/AveatrussCode) | Comunicaciones | Pruebas de Comunicaciones, segregación de `AttendanceRepository` (M08), adaptadores JPA/JDBC (DA-06) |
 
 
 ## 2. 🎯 Propósito del proyecto
