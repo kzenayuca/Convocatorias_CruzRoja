@@ -15,6 +15,7 @@ GitHub (development) -> Jenkins -> compilación Maven
                               -> Scanner CLI -> SonarQube persistente
                               -> publicar JAR y frontend/dist
                               -> arrancar JAR, comprobar salud y ejecutar JMeter
+                              -> API con datos demo en 8083 -> Newman (Postman BDD)
 ```
 
 - Agente Windows o Linux: el pipeline selecciona `bat` o `sh` con `isUnix()`.
@@ -197,6 +198,9 @@ solo para simular automatización.
 | Publicar frontend | `frontend/dist` descargable con fingerprint |
 | Probar JAR en 8083 | HTTP 200 y `status UP`, cierre del proceso propio |
 | Prueba de performance JMeter | 10 usuarios concurrentes x 10 solicitudes al endpoint de salud; CSV JTL e informe HTML archivados |
+| Levantar API para Postman | JAR en 8083 con perfil `local-demo` sobre una base PostgreSQL nueva |
+| Pruebas de API Postman Newman | Las 4 colecciones BDD de `docs/api/jwt` (una por módulo) con JUnit publicado |
+| Detener API de Postman | Proceso y base propios retirados (también en `post` si algo falla) |
 
 Si el puerto 8083 está ocupado, el build falla: no mata la aplicación ajena.
 
@@ -227,6 +231,23 @@ que son salidas generadas. Si falla el
 checkout no se archivan reportes anteriores. La prueba del JAR también verifica
 que su URL PostgreSQL corresponda al contenedor etiquetado de ese mismo build.
 
+### Pruebas de API con Postman en Jenkins
+
+Las colecciones versionadas en `docs/api/jwt/` se ejecutan con **Newman**
+(`npx --yes newman@6`, sin instalación global). Jenkins arranca el JAR ya construido
+en 8083 con las cuentas demo y una base nueva, ejecuta las colecciones en orden
+Membresía → Administración → Operaciones → Comunicaciones con `allowWrites=true`
+y publica un reporte JUnit por módulo. Si un escenario falla, la etapa falla y la
+API igualmente se detiene. Requiere el puerto 8083 libre y acceso al registro npm.
+
+Para reproducirlo a mano con el backend en 8080:
+
+```powershell
+npx --yes newman@6 run docs/api/jwt/Membresia.postman_collection.json `
+  -e docs/api/jwt/Convocatorias_JWT_local.postman_environment.json `
+  --env-var allowWrites=true
+```
+
 ## 7. Evidencias para el docente
 
 1. **Stages:** captura del job y sus etapas reales.
@@ -235,6 +256,8 @@ que su URL PostgreSQL corresponda al contenedor etiquetado de ese mismo build.
 3. **Test Result:** cantidades, suites, fallos y omitidas publicadas por JUnit.
 4. **Artifacts:** JAR, JaCoCo HTML/XML, resumen, issues CSV/JSON, Gate y procedencia.
 5. **SonarQube:** abrir el dashboard local, fecha, hallazgos y cobertura.
+6. **Postman/Newman:** Test Result con las suites de Membresia, Administracion,
+   Operaciones y Comunicaciones; XML en Artifacts (`backend/target/postman/`).
 
 `provenance.json` identifica `provider: jenkins`, el commit y el enlace al build;
 no se presenta un resultado de GitHub como si lo hubiera producido Jenkins.
@@ -260,6 +283,8 @@ No sumar coberturas backend/E2E ni afirmar TDD solo porque existan pruebas.
 | Falla Spotless en Windows | Checkout nuevo con LF, no omitir el control para ocultarlo |
 | Gate rojo | Condiciones reales del JSON y hallazgos del dashboard |
 | Esperando agente | Nodo conectado y ejecutores disponibles |
+| Newman: `npx` no encontrado | Node.js/npm en el PATH del usuario del agente |
+| Newman: falla un escenario | Test Result → suite del módulo; log en `backend/target/jenkins-evidence/app-backend.log` |
 
 **Validación:** las pruebas Python y la compilación/sintaxis pueden comprobarse
 sin Jenkins. El pipeline completo y su Overview solo quedan validados después

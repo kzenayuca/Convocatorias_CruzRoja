@@ -144,6 +144,46 @@ class JenkinsHelpersTest(unittest.TestCase):
         self.assertNotIn("-Dsonar.token=", text)
         self.assertIn("SCANNER_OUTCOME", text)
 
+    def test_jenkinsfile_runs_postman_with_newman_and_always_stops_the_api(self):
+        text = (Path(__file__).resolve().parents[1] / "Jenkinsfile").read_text(encoding="utf-8")
+        for marker in ("ci('app-start')", "ci('api-tests')", "ci('app-stop', true)",
+                       "backend/target/postman/*.xml"):
+            self.assertIn(marker, text)
+
+
+class NewmanTest(unittest.TestCase):
+    def test_newman_runs_the_four_modules_and_reports_failures(self):
+        with patch.object(jenkins_ci.shutil, "which", return_value="npx"), \
+                patch.object(jenkins_ci.Path, "mkdir"), \
+                patch.object(jenkins_ci.subprocess, "run",
+                             side_effect=[Mock(returncode=0), Mock(returncode=1),
+                                          Mock(returncode=0), Mock(returncode=0)]) as run, \
+                self.assertRaisesRegex(ValueError, "Administracion"):
+            jenkins_ci.api_tests()
+        self.assertEqual(4, run.call_count)
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual(
+            ["docs/api/jwt/Membresia.postman_collection.json",
+             "docs/api/jwt/Administracion.postman_collection.json",
+             "docs/api/jwt/Operaciones.postman_collection.json",
+             "docs/api/jwt/Comunicaciones.postman_collection.json"],
+            [command[4] for command in commands])
+        self.assertIn("baseUrl=http://127.0.0.1:8083/api/v1", commands[0])
+        self.assertIn("allowWrites=true", commands[0])
+        self.assertIn("--reporter-junit-export", commands[0])
+
+    def test_newman_requires_npx(self):
+        with patch.object(jenkins_ci.shutil, "which", return_value=None), \
+                self.assertRaisesRegex(ValueError, "npx"):
+            jenkins_ci.api_tests()
+
+    def test_collections_exist_where_newman_expects_them(self):
+        root = Path(__file__).resolve().parents[1]
+        for collection in jenkins_ci.COLLECTIONS:
+            self.assertTrue((root / f"docs/api/jwt/{collection}.postman_collection.json").exists())
+        self.assertTrue(
+            (root / "docs/api/jwt/Convocatorias_JWT_local.postman_environment.json").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

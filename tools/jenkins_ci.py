@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -24,8 +26,8 @@ def owner():
     return value
 
 
-def container_name():
-    return "convocatorias-ci-" + hashlib.sha256(owner().encode()).hexdigest()[:16]
+def container_name(suffix=""):
+    return "convocatorias-ci-" + hashlib.sha256(owner().encode()).hexdigest()[:16] + suffix
 
 
 def docker(*arguments, check=True):
@@ -49,7 +51,10 @@ def database_url(mapping):
 
 
 def db_start():
-    name = container_name()
+    return start_database(container_name())
+
+
+def start_database(name):
     docker(
         "run", "--detach", "--rm", "--name", name,
         "--label", f"{OWNER_LABEL}={owner()}",
@@ -71,7 +76,10 @@ def db_start():
 
 
 def db_stop():
-    name = container_name()
+    stop_database(container_name())
+
+
+def stop_database(name):
     inspection = docker("container", "inspect", name, check=False)
     if inspection.returncode:
         # Distinguish a missing container from an unavailable daemon.
@@ -159,6 +167,133 @@ def smoke_test():
                 process.wait(timeout=10)
 
 
+# ---------------------------------------------------------------------------
+# Pruebas de API: colecciones Postman BDD ejecutadas con Newman.
+# ---------------------------------------------------------------------------
+
+APP_PORT = 8083
+EVIDENCE = Path("backend/target/jenkins-evidence")
+PROCESSES = EVIDENCE / "app-processes.json"
+COLLECTIONS = ("Membresia", "Administracion", "Operaciones", "Comunicaciones")
+
+
+def single_jar():
+    jars = list(Path("backend/target").glob("convocatorias-backend-*.jar"))
+    if len(jars) != 1:
+        raise ValueError("Se esperaba exactamente un JAR ejecutable del backend.")
+    return jars[0].resolve()
+
+
+def ensure_free(port, host="127.0.0.1"):
+    # Never test an unrelated application that already uses the port.
+    with socket.socket() as probe:
+        if os.name != "nt":
+            # Ignore TIME_WAIT left by the previous stage; a real listener still fails.
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        probe.bind((host, port))
+
+
+def detached():
+    """Options so Jenkins does not kill the process when the stage ends."""
+    if os.name == "nt":
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | 0x00000008
+        return {"creationflags": flags}
+    return {"start_new_session": True}
+
+
+def wait_until(url, ready, seconds, process=None):
+    deadline = time.monotonic() + seconds
+    while True:
+        if process is not None and process.poll() is not None:
+            raise ValueError(f"El proceso termino antes de responder en {url}; revisar logs.")
+        try:
+            with urllib.request.urlopen(url, timeout=3) as response:
+                if ready(response):
+                    return
+        except (OSError, ValueError):
+            pass
+        if time.monotonic() >= deadline:
+            raise ValueError(f"{url} no estuvo listo en {seconds} segundos.")
+        time.sleep(2)
+
+
+def health_is_up(response):
+    return json.load(response).get("status") == "UP"
+
+
+def app_start():
+    """Starts the packaged JAR with demo accounts on a fresh database for Newman."""
+    jar = single_jar()
+    ensure_free(APP_PORT)
+    database = start_database(container_name("-api"))
+    EVIDENCE.mkdir(parents=True, exist_ok=True)
+    started = {}
+    try:
+        with (EVIDENCE / "app-backend.log").open("w", encoding="utf-8") as log:
+            backend = subprocess.Popen(
+                ["java", "-jar", str(jar), f"--server.port={APP_PORT}",
+                 "--server.address=127.0.0.1"],
+                env={**os.environ, "JENKINS_NODE_COOKIE": "dontKillMe", "BUILD_ID": "dontKillMe",
+                     "DB_URL": database, "DB_USER": "convocatorias",
+                     "DB_PASSWORD": "convocatorias", "SPRING_PROFILES_ACTIVE": "local-demo"},
+                stdout=log, stderr=subprocess.STDOUT, **detached(),
+            )
+        started["backend"] = backend.pid
+        PROCESSES.write_text(json.dumps(started), encoding="utf-8")
+        wait_until(f"http://127.0.0.1:{APP_PORT}/api/v1/health", health_is_up, 120, backend)
+    except BaseException:
+        stop_processes(started)
+        stop_database(container_name("-api"))
+        raise
+    print(f"API de pruebas lista en {APP_PORT} con datos demo y base propia.")
+
+
+def stop_processes(started):
+    for pid in started.values():
+        try:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"],
+                               capture_output=True, check=False, timeout=60)
+            else:
+                os.killpg(pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+def app_stop():
+    if PROCESSES.exists():
+        stop_processes(json.loads(PROCESSES.read_text(encoding="utf-8")))
+        PROCESSES.unlink()
+    stop_database(container_name("-api"))
+    print("API de pruebas detenida y su base eliminada.")
+
+
+def api_tests():
+    """Runs the four modular Postman BDD collections with Newman and JUnit reports."""
+    npx = shutil.which("npx") or shutil.which("npx.cmd")
+    if not npx:
+        raise ValueError("No se encontro npx en el PATH del agente de Jenkins.")
+    output = Path("backend/target/postman")
+    output.mkdir(parents=True, exist_ok=True)
+    failed = []
+    for collection in COLLECTIONS:
+        result = subprocess.run(
+            [npx, "--yes", "newman@6", "run",
+             f"docs/api/jwt/{collection}.postman_collection.json",
+             "-e", "docs/api/jwt/Convocatorias_JWT_local.postman_environment.json",
+             "--env-var", f"baseUrl=http://127.0.0.1:{APP_PORT}/api/v1",
+             "--env-var", "allowWrites=true",
+             "--reporters", "cli,junit",
+             "--reporter-junit-export", str(output / f"{collection.lower()}.xml")],
+            check=False, timeout=900,
+        )
+        if result.returncode:
+            failed.append(collection)
+    if failed:
+        raise ValueError("Colecciones Postman con fallos: " + ", ".join(failed))
+    print("Newman: las 4 colecciones BDD pasaron.")
+
+
 def main():
     if len(sys.argv) == 2 and sys.argv[1] == "performance-test":
         try:
@@ -171,10 +306,11 @@ def main():
     operations = {
         "db-start": db_start, "db-stop": db_stop,
         "sonar-check": sonar_check, "smoke-test": smoke_test,
+        "app-start": app_start, "app-stop": app_stop, "api-tests": api_tests,
     }
     try:
         if len(sys.argv) != 2 or sys.argv[1] not in operations:
-            raise ValueError("Uso: jenkins_ci.py db-start|db-stop|sonar-check|smoke-test")
+            raise ValueError("Uso: jenkins_ci.py " + "|".join(operations))
         result = operations[sys.argv[1]]()
         if result:
             print(result)

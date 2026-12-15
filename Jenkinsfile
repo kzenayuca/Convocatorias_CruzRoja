@@ -25,6 +25,11 @@ def npm(String arguments, boolean allowFailure = false) {
     return status
 }
 
+def ci(String operation, boolean allowFailure = false) {
+    return command("python3 tools/jenkins_ci.py ${operation}",
+                   "python tools/jenkins_ci.py ${operation}", allowFailure)
+}
+
 pipeline {
     agent any
     tools {
@@ -34,7 +39,7 @@ pipeline {
         skipDefaultCheckout(true)
         disableConcurrentBuilds()
         timestamps()
-        timeout(time: 45, unit: 'MINUTES')
+        timeout(time: 60, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '20', artifactNumToKeepStr: '10'))
     }
     triggers {
@@ -218,10 +223,45 @@ pipeline {
                 }
             }
         }
+        stage('Levantar API para Postman') {
+            steps {
+                script {
+                    // JAR en 8083 con cuentas demo sobre una base PostgreSQL nueva.
+                    env.JENKINS_API_STARTED = 'true'
+                    ci('app-start')
+                }
+            }
+        }
+        stage('Pruebas de API Postman Newman') {
+            steps {
+                script {
+                    // 4 colecciones BDD (una por modulo) con reporte JUnit.
+                    ci('api-tests')
+                }
+            }
+            post {
+                always {
+                    junit testResults: 'backend/target/postman/*.xml', allowEmptyResults: true
+                }
+            }
+        }
+        stage('Detener API de Postman') {
+            steps {
+                script {
+                    ci('app-stop')
+                    env.JENKINS_API_STARTED = 'false'
+                }
+            }
+        }
     }
     post {
         always {
             script {
+                if (env.JENKINS_API_STARTED == 'true') {
+                    if (ci('app-stop', true) != 0) {
+                        unstable('No se pudo detener la API de Postman.')
+                    }
+                }
                 // Remove only this build's labelled PostgreSQL container.
                 if (env.JENKINS_BACKEND_CHECKOUT_READY == 'true') {
                     int cleanup = command('python3 tools/jenkins_ci.py db-stop',
@@ -229,7 +269,7 @@ pipeline {
                     if (cleanup != 0) {
                         unstable('No se pudo retirar PostgreSQL; revisar Console Output.')
                     }
-                    archiveArtifacts artifacts: 'backend/target/ci-summary.md,backend/target/surefire-reports/**,backend/target/site/jacoco/**,backend/target/sonar/report-task.txt,backend/target/sonar-evidence/**,backend/target/jenkins-evidence/**,backend/target/performance/results/**,backend/target/performance/report/**,frontend/coverage/**',
+                    archiveArtifacts artifacts: 'backend/target/ci-summary.md,backend/target/surefire-reports/**,backend/target/site/jacoco/**,backend/target/sonar/report-task.txt,backend/target/sonar-evidence/**,backend/target/jenkins-evidence/**,backend/target/postman/**,backend/target/performance/results/**,backend/target/performance/report/**,frontend/coverage/**',
                                      allowEmptyArchive: true
                 }
             }
