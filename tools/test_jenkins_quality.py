@@ -2,13 +2,15 @@
 
 import csv
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ElementTree
 
 from jenkins_performance import evaluate
-from jenkins_security import check_report, local_origin, plan_for
+from jenkins_security import check_report, local_origin, plan_for, run
 from jenkins_ci import ROOT
 
 
@@ -44,6 +46,10 @@ class QualityGatesTest(unittest.TestCase):
                     "http://127.0.0.1:99999", "http://127.0.0.1:8080@evil.test"):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 local_origin(url)
+
+    def test_zap_reports_missing_installation_at_its_own_stage(self):
+        with patch.dict(os.environ, {}, clear=True), self.assertRaisesRegex(ValueError, "ZAP_HOME"):
+            run()
 
     def test_zap_injects_auth_only_into_owned_api_and_imports_openapi(self):
         policy = {"spiderMinutes": 1, "activeScanMinutes": 2}

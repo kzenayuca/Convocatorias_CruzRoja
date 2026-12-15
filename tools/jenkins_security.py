@@ -73,6 +73,8 @@ def check_report(report, threshold):
 
 
 def run():
+    if not os.environ.get("ZAP_HOME"):
+        raise ValueError("Configurar ZAP_HOME con la instalacion ZAP del usuario Jenkins.")
     home = Path(os.environ["ZAP_HOME"]).resolve()
     executable = home / ("zap.bat" if os.name == "nt" else "zap.sh")
     if not executable.is_file():
