@@ -251,11 +251,23 @@ def api_tests():
         (reports / f"{name.lower()}.xml").unlink(missing_ok=True)
     with application("api") as runtime:
         # This address is produced here, never accepted from a user-supplied environment.
-        verify_database_url(runtime["database"], "api")
+        prepare_api_database(runtime)
         subprocess.run(
             ["node", str(runner), runtime["api"] + "/api/v1"],
             cwd=ROOT, check=True, timeout=600)
         verify_api_reports(reports)
+
+def prepare_api_database(runtime):
+    if runtime["role"] != "api":
+        raise ValueError("Los fixtures Newman solo se preparan en la base API.")
+    verify_database_url(runtime["database"], "api")
+    # Fresh, owned API database only. Preserve configured values, nullable production
+    # contracts and audit fields. Never add defaults to production migrations.
+    docker("exec", container_name("api"), "psql", "-U", "convocatorias",
+           "-d", "convocatorias", "-v", "ON_ERROR_STOP=1", "-c",
+           """UPDATE volunteer_hour_targets
+              SET hours = CASE condition WHEN 'FORMACION' THEN 200 ELSE 100 END
+              WHERE hours IS NULL AND condition IN ('FORMACION', 'GRADUADO');""")
 
 
 def verify_api_reports(directory):

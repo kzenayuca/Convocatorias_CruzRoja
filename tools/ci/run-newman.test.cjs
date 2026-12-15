@@ -43,15 +43,25 @@ test('real Newman: helper requests are not additional scenarios', async () => {
 });
 
 test('rejects absent, empty, partial, skipped and failing evidence', () => {
-  const good = { response: { code: 200 }, assertions: [{ assertion: 'status' }] };
+  const good = { cursor: { ref: 'one' }, item: { id: 'one' },
+    response: { code: 200 }, assertions: [{ assertion: 'status' }] };
+  const other = { ...good, cursor: { ref: 'two' }, item: { id: 'two' } };
+  const stats = { testScripts: { total: 2, pending: 0, failed: 0 } };
   for (const run of [
     undefined, { executions: [] }, { executions: [good] },
     { executions: [good, { ...good, assertions: [] }] },
     { executions: [good, { ...good, assertions: [{ skipped: true }] }] },
     { executions: [good, { ...good, assertions: [{ error: {} }] }] },
     { executions: [good, { assertions: good.assertions }] },
-    { executions: [good, good], failures: [{}] }
-  ]) assert.equal(complete({ run }, 2), false);
-  assert.equal(complete({ run: { executions: [good, good], failures: [] } }, 2), true);
+    { executions: [good, good], failures: [{}] },
+    { executions: [good, good] },
+    { executions: [good, other], stats: { testScripts: { total: 1 } } },
+    { executions: [good, { ...other, requestError: {} }] },
+    { executions: [good, { ...other, assertions: [{ skipped: true }] }] },
+    { executions: [good, { ...other, assertions: [{ error: {} }] }] }
+  ]) assert.equal(complete({ run: { stats, ...run } }, 2), false);
+  assert.equal(complete({ run: { stats, executions: [good, other], failures: [] } }, 2), true);
+  assert.equal(complete({ run: { stats, executions: [good, other] } }, 2, ['one', 'missing']), false);
+  assert.equal(complete({ run: { stats, executions: [good, { ...other, item: good.item }] } }, 2), false);
   assert.equal(complete({ run: { executions: [] } }, 0), false);
 });

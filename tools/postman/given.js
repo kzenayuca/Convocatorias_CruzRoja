@@ -37,10 +37,11 @@
         }
         if (scenario.snapshot === 'targets') {
             context.targets = (await authorized('chief', 'GET', '/administration')).json();
-            ensure(Number.isFinite(Number(context.targets.training_hours))
-                && Number.isFinite(Number(context.targets.graduate_hours)), 'Metas originales no válidas.');
-            remember({ kind: 'targets', id: 'institution', trainingHours: Number(context.targets.training_hours),
-                graduateHours: Number(context.targets.graduate_hours) });
+            ensure(restorableTarget(context.targets.training_hours)
+                && restorableTarget(context.targets.graduate_hours),
+                'Se requieren metas positivas restaurables en la base desechable; no se modificaran valores nulos.');
+            remember({ kind: 'targets', id: 'institution', trainingHours: context.targets.training_hours,
+                graduateHours: context.targets.graduate_hours });
         }
         if (scenario.annualYear) {
             context.annualBefore = (await authorized(scenario.role, 'GET', '/profile/annual-enrollments')).json();

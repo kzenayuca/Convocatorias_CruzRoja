@@ -100,6 +100,7 @@ def run():
             jtl = results / f"{name}.jtl"
             jtl.unlink(missing_ok=True)
             report = TARGET / "report" / name
+            report.parent.mkdir(parents=True, exist_ok=True)
             if report.exists():
                 shutil.rmtree(report)  # Only this build's generated report.
             subprocess.run(

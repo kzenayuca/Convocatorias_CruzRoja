@@ -1,6 +1,7 @@
 """Negative checks for the performance/security gates, without claiming real scans."""
 
 import csv
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -10,11 +11,27 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ElementTree
 
 from jenkins_performance import evaluate
+import jenkins_performance as performance
 from jenkins_security import check_report, local_origin, plan_for, run
 from jenkins_ci import ROOT
 
 
 class QualityGatesTest(unittest.TestCase):
+    def test_jmeter_report_parent_exists_on_a_clean_workspace(self):
+        with tempfile.TemporaryDirectory() as root, \
+                patch.object(performance, "TARGET", Path(root) / "performance"), \
+                patch.object(performance, "jmeter_executable", return_value=Path("/jmeter")), \
+                patch.object(performance, "application", return_value=nullcontext(
+                    {"api": "http://127.0.0.1:41000"})), \
+                patch.object(performance, "evaluate"):
+            def launch(arguments, **kwargs):
+                report = Path(arguments[arguments.index("-o") + 1])
+                self.assertTrue(report.parent.is_dir())
+                self.assertFalse(report.exists())
+            with patch.object(performance.subprocess, "run", side_effect=launch) as process:
+                performance.run()
+                self.assertEqual(2, process.call_count)
+
     def test_health_uses_contains_regex_instead_of_whole_body_match(self):
         plan = ElementTree.parse(ROOT / "performance/jmeter/health-load-test.jmx")
         assertion = plan.find(".//ResponseAssertion[@testname='Service must be UP']")

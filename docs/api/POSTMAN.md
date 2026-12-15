@@ -160,6 +160,12 @@ No usar `--insecure` para ocultar problemas HTTPS.
 - **Teléfono:** se recupera el valor original y se vuelve a consultar el perfil.
 - **Metas:** se recuperan ambos valores originales y se verifican.
   `updated_at` y auditoría pueden avanzar al guardar/restaurar; no se falsifican sus fechas.
+  Las escrituras requieren ambas metas numéricas, positivas y restaurables
+  (máximo 100000 y dos decimales). Un valor nulo permanece nulo: la colección no lo
+  convierte en cero ni intenta restaurarlo mediante una API que lo rechaza.
+  Jenkins/Actions preparan los valores de fixture solo en su base API desechable
+  después de verificar su propiedad. Para una ejecución manual, configurar metas
+  válidas en una base de prueba antes de lanzar las colecciones.
 - **Convocatorias de prueba:** se cancelan por API, verificando ID y título BDD antes de hacerlo.
   No se borran convocatorias, inscripciones, solicitudes, códigos ni notificaciones históricas.
 
