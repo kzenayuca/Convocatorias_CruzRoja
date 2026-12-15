@@ -125,7 +125,7 @@ jobs:
         with:
           name: frontend-sonar-input
           path: frontend/coverage
-      - name: Iniciar SonarQube Community 25.1 aislado
+      - name: Iniciar SonarQube Community 25.12 aislado
         run: |
           sudo sysctl -w vm.max_map_count=524288
           sudo sysctl -w fs.file-max=131072
@@ -133,7 +133,7 @@ jobs:
             --publish 127.0.0.1:9000:9000 \
             --ulimit nofile=131072:131072 --ulimit nproc=8192 \
             --env SONAR_TELEMETRY_ENABLE=false \
-            sonarqube:25.1.0.102122-community@sha256:47e573f85879254dafd7be9845f750155f33de8a6f33542015c31ce050917059
+            sonarqube:25.12.0.117093-community@sha256:efb159e0809f46cf02c9b45aa1ff0e17260253339a1fe69b513c430a3e382620
       - name: Esperar servidor y generar credencial temporal
         id: prepare
         run: python3 tools/ci_sonar.py prepare
@@ -151,6 +151,30 @@ jobs:
         env:
           SCANNER_OUTCOME: ${{ steps.scan.outcome }}
         run: python3 tools/ci_sonar.py collect
+      - name: Verificar las cinco regresiones con las reglas de SonarQube 25.12
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          targets = {
+              ("JustificationUseCases.java", "java:S1068"),
+              ("ServicesUseCases.java", "java:S6539"),
+              ("OpenApiConfiguration.java", "java:S3776"),
+              ("JpaHourTargetsQueryTest.java", "java:S5778"),
+              ("OpenApiDocumentationTest.java", "java:S1117"),
+          }
+          issues = json.loads(Path("backend/target/sonar-evidence/issues.json").read_text())["issues"]
+          remaining = [
+              issue for issue in issues
+              if (issue["component"].rsplit("/", 1)[-1], issue["rule"]) in targets
+              and issue["status"] not in ("CLOSED", "RESOLVED")
+          ]
+          for issue in remaining:
+              print(issue["rule"], issue["component"], issue.get("line"), issue["message"])
+          if remaining:
+              raise SystemExit("Persisten incidencias de la regresión SonarQube.")
+          print("Cinco regresiones ausentes del análisis real de SonarQube 25.12.")
+          PY
       - name: Guardar diagnóstico y eliminar servidor temporal
         if: always()
         run: |

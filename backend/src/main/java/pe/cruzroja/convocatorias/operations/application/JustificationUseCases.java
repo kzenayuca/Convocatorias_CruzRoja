@@ -17,7 +17,6 @@ public class JustificationUseCases extends UseCaseSupport {
     private static final String VOLUNTEER_ID = "volunteer_id";
     private static final String STATUS = "status";
     private static final String START_AT = "start_at";
-    private static final String END_AT = "end_at";
     private static final String CHECK_IN = "check_in";
     private static final String CANCELADA = "CANCELADA";
     private static final String JUSTIFICATION_TYPE = "JUSTIFICACION";

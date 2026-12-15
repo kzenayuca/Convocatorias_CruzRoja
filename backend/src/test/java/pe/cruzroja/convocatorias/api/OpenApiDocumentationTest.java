@@ -269,7 +269,7 @@ class OpenApiDocumentationTest {
     void similarlyNamedModelsDoNotOverwriteOtherModulesAndJsonNamesMatch() throws Exception {
         var spec = specification("");
         var schemas = spec.path("components").path("schemas");
-        var annual =
+        var annualRequestSchema =
                 spec.path("paths")
                         .path("/api/v1/profile/annual-enrollments")
                         .path("post")
@@ -277,7 +277,7 @@ class OpenApiDocumentationTest {
                         .path("content")
                         .path("application/json")
                         .path("schema");
-        var annualModel = spec.at(annual.path("$ref").asText().substring(1));
+        var annualModel = spec.at(annualRequestSchema.path("$ref").asText().substring(1));
         assertTrue(annualModel.path("properties").has("year"));
         var replacement =
                 spec.path("paths")

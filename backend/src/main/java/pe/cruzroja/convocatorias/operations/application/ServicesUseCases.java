@@ -166,22 +166,7 @@ public class ServicesUseCases extends UseCaseSupport {
      * {@link CalloutWorkflow#compatible}; la presentación carga sus datos por lote.
      */
     public CalloutPage<CalloutDetails> callouts(CalloutSearch search) {
-        var viewer =
-                new CalloutQuery.Viewer(
-                        actor().id(),
-                        chief(),
-                        actor().graduated() && "VOLUNTARIO".equals(actor().role()));
-        var page =
-                repository.page(
-                        new CalloutQuery(
-                                search.history(),
-                                now(),
-                                viewer,
-                                search.search(),
-                                search.statuses(),
-                                search.page(),
-                                search.size()));
-        return page.withItems(presentation.presentAll(page.items()));
+        return presentation.page(search);
     }
 
     public CalloutDetails detail(UUID id) {

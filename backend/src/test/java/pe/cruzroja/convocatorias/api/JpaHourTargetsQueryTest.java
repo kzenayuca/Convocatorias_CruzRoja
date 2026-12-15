@@ -45,8 +45,7 @@ class JpaHourTargetsQueryTest {
         when(query.setParameter("condition", "FORMACION")).thenReturn(query);
         when(query.getSingleResult()).thenThrow(new NoResultException());
 
-        assertThrows(
-                NoResultException.class,
-                () -> new JpaHourTargetsQuery(entities).requiredHours(Condition.FORMACION));
+        var targets = new JpaHourTargetsQuery(entities);
+        assertThrows(NoResultException.class, () -> targets.requiredHours(Condition.FORMACION));
     }
 }

@@ -190,3 +190,15 @@ no sustituyen PostgreSQL, Chrome ni un escaneo real.
 Comprobación rápida sin infraestructura: `python -m unittest discover -s tools`
 (`python3` en Linux). La validación completa requiere ejecutar el job en Jenkins
 configurado en Windows y Linux; no se presenta la comprobación de scripts como esa evidencia.
+# Regresiones de SonarQube 25.12
+
+Actions usa SonarQube Community 25.12.0.117093 fijado por digest y comprueba
+explícitamente las cinco combinaciones de archivo/regla que bloquearon Jenkins:
+S1068, S6539, S3776, S5778 y S1117. No basta con un Gate verde en un servidor
+nuevo sin condiciones de código nuevo evaluadas.
+
+Las revisiones de Security Hotspots pertenecen a cada servidor SonarQube:
+fusionar código no las sincroniza. Revisar CSRF y SQL dinámico, corregir riesgos
+reales y documentar los casos seguros antes de marcarlos como revisados.
+No desactivar reglas, modificar umbrales ni reiniciar el historial para obtener verde.
+

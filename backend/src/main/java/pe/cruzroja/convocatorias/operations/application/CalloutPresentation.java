@@ -32,6 +32,26 @@ public class CalloutPresentation extends UseCaseSupport {
         return presentAll(List.of(callout)).get(0);
     }
 
+    /** Construye el filtro de visibilidad y presenta la página sin lecturas por resultado. */
+    public CalloutPage<CalloutDetails> page(ServicesUseCases.CalloutSearch search) {
+        var viewer =
+                new CalloutQuery.Viewer(
+                        actor().id(),
+                        chief(),
+                        actor().graduated() && "VOLUNTARIO".equals(actor().role()));
+        var page =
+                repository.page(
+                        new CalloutQuery(
+                                search.history(),
+                                now(),
+                                viewer,
+                                search.search(),
+                                search.statuses(),
+                                search.page(),
+                                search.size()));
+        return page.withItems(presentAll(page.items()));
+    }
+
     /** Equipos, inscripciones, teléfonos y elegibilidad se leen por lote, no por resultado. */
     public List<CalloutDetails> presentAll(List<CalloutView> callouts) {
         if (callouts.isEmpty()) return List.of();

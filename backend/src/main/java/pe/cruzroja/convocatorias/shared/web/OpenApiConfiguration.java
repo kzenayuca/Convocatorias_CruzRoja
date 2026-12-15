@@ -5,6 +5,7 @@ import io.swagger.v3.core.jackson.ModelResolver;
 import io.swagger.v3.core.jackson.TypeNameResolver;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
 import io.swagger.v3.oas.models.info.Info;
 import io.swagger.v3.oas.models.media.Content;
 import io.swagger.v3.oas.models.media.MediaType;
@@ -14,6 +15,7 @@ import io.swagger.v3.oas.models.media.StringSchema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
+import java.lang.reflect.Method;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
@@ -23,6 +25,7 @@ import org.springdoc.core.models.GroupedOpenApi;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.method.HandlerMethod;
 
 /** Documentación en la frontera HTTP, sin acoplar el núcleo a Swagger. */
 @Configuration
@@ -112,83 +115,86 @@ public class OpenApiConfiguration {
             boolean register =
                     controller.equals("AccountsController") && method.getName().equals("register");
             if (health || login || register) operation.setSecurity(List.of());
-            if (!health) {
-                operation
-                        .getResponses()
-                        .addApiResponse("400", error("Datos o formato no válidos."));
-                if (!register)
-                    operation
-                            .getResponses()
-                            .addApiResponse(
-                                    "401",
-                                    error(
-                                            login
-                                                    ? "Credenciales incorrectas o cuenta no activa."
-                                                    : "Bearer ausente, inválido, expirado o cuenta inactiva."));
-                if (!login && !register)
-                    operation
-                            .getResponses()
-                            .addApiResponse(
-                                    "403", error("Cuenta sin permisos para esta operación."));
-                if (Arrays.stream(handler.getMethodParameters())
-                        .anyMatch(p -> p.hasParameterAnnotation(PathVariable.class))) {
-                    operation
-                            .getResponses()
-                            .addApiResponse(
-                                    "404",
-                                    error("Recurso no encontrado o no visible para la cuenta."));
-                }
-            }
-            if (method.getReturnType() == void.class
-                    && operation.getResponses().get("200") != null) {
-                operation
-                        .getResponses()
-                        .get("200")
-                        .setDescription("Operación completada; cuerpo vacío.");
-                operation.getResponses().get("200").setContent(null);
-            }
-            if (method.getGenericReturnType().getTypeName().contains("byte[]")) {
-                var content = new Content();
-                if (method.getName().toLowerCase(java.util.Locale.ROOT).contains("pdf")) {
-                    content.addMediaType("application/pdf", binary());
-                } else {
-                    content.addMediaType("image/png", binary())
-                            .addMediaType("image/jpeg", binary());
-                }
-                operation
-                        .getResponses()
-                        .addApiResponse(
-                                "200",
-                                new ApiResponse()
-                                        .description(
-                                                "Archivo privado; requiere Bearer y permisos del recurso.")
-                                        .content(content));
-            }
+            if (!health) documentErrors(operation, handler, login, register);
+            documentResponse(operation, method);
             if (controller.equals("AdministrationController")
                     && method.getName().equals("update")) {
-                var target =
-                        new Schema<BigDecimal>()
-                                .type("number")
-                                .minimum(new BigDecimal("0.01"))
-                                .maximum(new BigDecimal("100000"))
-                                .multipleOf(new BigDecimal("0.01"));
-                var targets =
-                        new ObjectSchema()
-                                .addProperty("trainingHours", target)
-                                .addProperty("graduateHours", target)
-                                .required(List.of("trainingHours", "graduateHours"))
-                                .description(
-                                        "Metas mayores a cero; el JSON debe expresar cada valor con máximo dos decimales.");
-                operation
-                        .getRequestBody()
-                        .setContent(
-                                new Content()
-                                        .addMediaType(
-                                                "application/json",
-                                                new MediaType().schema(targets)));
+                documentTargets(operation);
             }
             return operation;
         };
+    }
+
+    private static void documentErrors(
+            Operation operation, HandlerMethod handler, boolean login, boolean register) {
+        operation.getResponses().addApiResponse("400", error("Datos o formato no válidos."));
+        if (!register)
+            operation
+                    .getResponses()
+                    .addApiResponse(
+                            "401",
+                            error(
+                                    login
+                                            ? "Credenciales incorrectas o cuenta no activa."
+                                            : "Bearer ausente, inválido, expirado o cuenta inactiva."));
+        if (!login && !register)
+            operation
+                    .getResponses()
+                    .addApiResponse("403", error("Cuenta sin permisos para esta operación."));
+        if (Arrays.stream(handler.getMethodParameters())
+                .anyMatch(p -> p.hasParameterAnnotation(PathVariable.class))) {
+            operation
+                    .getResponses()
+                    .addApiResponse(
+                            "404", error("Recurso no encontrado o no visible para la cuenta."));
+        }
+    }
+
+    private static void documentResponse(Operation operation, Method method) {
+        if (method.getReturnType() == void.class && operation.getResponses().get("200") != null) {
+            operation
+                    .getResponses()
+                    .get("200")
+                    .setDescription("Operación completada; cuerpo vacío.");
+            operation.getResponses().get("200").setContent(null);
+        }
+        if (method.getGenericReturnType().getTypeName().contains("byte[]")) {
+            var content = new Content();
+            if (method.getName().toLowerCase(java.util.Locale.ROOT).contains("pdf")) {
+                content.addMediaType("application/pdf", binary());
+            } else {
+                content.addMediaType("image/png", binary()).addMediaType("image/jpeg", binary());
+            }
+            operation
+                    .getResponses()
+                    .addApiResponse(
+                            "200",
+                            new ApiResponse()
+                                    .description(
+                                            "Archivo privado; requiere Bearer y permisos del recurso.")
+                                    .content(content));
+        }
+    }
+
+    private static void documentTargets(Operation operation) {
+        var target =
+                new Schema<BigDecimal>()
+                        .type("number")
+                        .minimum(new BigDecimal("0.01"))
+                        .maximum(new BigDecimal("100000"))
+                        .multipleOf(new BigDecimal("0.01"));
+        var targets =
+                new ObjectSchema()
+                        .addProperty("trainingHours", target)
+                        .addProperty("graduateHours", target)
+                        .required(List.of("trainingHours", "graduateHours"))
+                        .description(
+                                "Metas mayores a cero; el JSON debe expresar cada valor con máximo dos decimales.");
+        operation
+                .getRequestBody()
+                .setContent(
+                        new Content()
+                                .addMediaType("application/json", new MediaType().schema(targets)));
     }
 
     private static MediaType binary() {
