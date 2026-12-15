@@ -58,6 +58,7 @@
 | Sharmely Yesenia Quispe Chávez | [@Yesenia15101](https://github.com/Yesenia15101) | Materiales | Pruebas de **performance con JMeter** en Jenkins, límites transaccionales explícitos (DA-03) |
 | David Augusto Quispe Lloccallasi | [@AveatrussCode](https://github.com/AveatrussCode) | Comunicaciones | Pruebas de Comunicaciones, segregación de `AttendanceRepository` (M08), adaptadores JPA/JDBC (DA-06) |
 
+---
 
 ## 2. 🎯 Propósito del proyecto
 
@@ -412,13 +413,23 @@ público), y también puede lanzarse con **Build Now**.
 |---|---|---|---|---|---|
 | 1 | **Preparar** | — | Git, Docker, npm, Maven Wrapper | Checkout, versiones de herramientas, pruebas de los helpers, dependencias por *lockfile*, PostgreSQL efímero | — |
 | 2 | **Construir y probar** | a) Construcción · c) Unitarias | Maven, JUnit 5, Mockito, ArchUnit, JaCoCo, Spotless · Vite, Vitest | Compilación, gestión de dependencias, empaquetado JAR, formato, pruebas y cobertura | `surefire-reports`, `site/jacoco`, `frontend/coverage` |
-| 3 | **Selenium** | d) Funcionales | Selenium 4.27 + JUnit, Chrome headless | 7 escenarios E2E sobre el JAR y el frontend | `e2e-reports`, capturas `*-failure.png` |
+| 3 | **Selenium** | d) Funcionales | Selenium 4.27 + JUnit, Chrome headless | 8 escenarios E2E sobre el JAR y el frontend | `e2e-reports`, capturas `*-failure.png` |
 | 4 | **API Newman** | Pruebas de API | Postman + Newman 6.2.1 | 60 escenarios BDD con JWT: códigos HTTP, estructura de la respuesta y reglas de negocio | `target/postman/*.xml` |
 | 5 | **SonarQube y Quality Gate** | b) Análisis estático | SonarQube + Scanner CLI | Bugs, vulnerabilidades, *code smells*, duplicación y cobertura backend + frontend | `sonar-evidence/` |
 | 6 | **JMeter** | e) Performance | Apache JMeter 5.6.3 | Carga de salud + recorrido autenticado; P95 ≤ 5 s y 0 % de errores | `performance/results`, `performance/report` |
 | 7 | **OWASP ZAP** | f) Seguridad | ZAP Automation Framework | Importa OpenAPI, spider y escaneo activo acotado; bloquea riesgo alto | `security/reports` (HTML/JSON) |
 | 8 | **Artefactos de validación** | h) Entrega | `archiveArtifacts` | JAR + `frontend/dist` con *fingerprint* | `convocatorias-backend-*.jar`, `dist/**` |
 | — | `post { always }` | g) Issues · limpieza | — | Retira la base del build y publica todos los reportes | Test Result + artefactos |
+
+### Resultado del último build (#11, rama `development`)
+
+| Etapa | Resultado |
+|---|---|
+| Construir y probar + Selenium + Newman (JUnit) | **806 pruebas**: 798 aprobadas, 8 omitidas (las de Selenium en la etapa unitaria), **0 fallos** |
+| Cobertura JaCoCo (backend) | **90 %** de instrucciones · 75 % de ramas |
+| SonarQube | Quality Gate **Passed** · cobertura global 85,2 % · 0 issues de seguridad y fiabilidad · duplicación 0,0 % |
+| JMeter (recorrido autenticado) | 120 muestras, **0 % de errores**, P95 = 267 ms (presupuesto: 5000 ms) |
+| OWASP ZAP | **0 alertas de riesgo alto** · 2 medias · 1 baja · 2 informativas |
 
 > 🔁 Una etapa fallida **detiene** las siguientes: el pipeline nunca muestra como aprobada una etapa que no se ejecutó.
 > Cada build usa bases PostgreSQL diferentes (integración, Selenium, Newman, JMeter, ZAP) en puertos dinámicos y las elimina al terminar.
@@ -458,7 +469,7 @@ Los hallazgos de SonarQube se convirtieron en issues de refactorización (por ej
 
 | Suite | Cantidad | Dónde |
 |---|---|---|
-| Backend: unitarias, dominio, arquitectura e integración | ~50 clases · 296 métodos `@Test` | `backend/src/test/java` |
+| Backend: unitarias, dominio, arquitectura e integración | ~50 clases · 297 métodos `@Test` | `backend/src/test/java` |
 | Pruebas con dobles de prueba (Mockito `@Mock`, `when`, `verify`, `inOrder`) | 20 clases | p. ej. `MaterialsUseCasesTest`, `AttendanceUseCasesTest` |
 | Reglas de arquitectura (ArchUnit) | `ArchitectureTest`, `PersistenceMappingTest` | `architecture/` |
 | Frontend (Vitest + Testing Library) | **14 archivos · 176 pruebas** | `frontend/src/**/*.test.tsx` |
@@ -505,10 +516,14 @@ void deniedPermissionPreventsCatalogReadsAndWrites() {
 | `chiefCreatesCalloutDraft` | Jefatura crea un borrador |
 | `chiefPublishesSlotsAndVolunteerIsAcceptedWithoutApproval` | Publicación e inscripción automática aceptada |
 | `chiefSetsConditionTargetsAndDirectlyEnrollsAnEligibleVolunteer` | Metas por condición y asignación directa |
+| `graduatesRegisterAnAnnualCycleAndBothReportPeriodsAreAvailable` | Ciclo anual de graduados y reportes mensual y anual disponibles |
 | `replacementUsesNamesNotCodesAndNotificationOpensChiefAssignment` | Flujo de reemplazo y notificación |
 | `responsibilityIsAssignedOnceAndRevokedThroughAnExplicitAuditedAction` | Asignación y retiro auditado del responsable |
 
 <p align="center"><img src="docs/img/capturas/selenium-resultados.png" alt="Resultados Selenium" width="70%"></p>
+
+> En **Test Result** cada escenario aparece dos veces: omitido en «Construir y probar» (sin navegador) y
+> **aprobado en la etapa «Selenium»**, que es la que lo ejecuta de verdad (8/8 en el build #11).
 
 ### Pruebas de API — Postman/Newman integrado con Jenkins
 
@@ -594,6 +609,11 @@ Planificamos y seguimos el trabajo con un **tablero Kanban en GitHub Project** e
 | **DONE** | PR fusionado e issue cerrado |
 
 <p align="center"><img src="docs/img/capturas/github-project.png" alt="Tablero GitHub Project" width="100%"></p>
+
+> En GitHub hay dos tableros enlazados al repositorio: **Cruz Roja Planning** (columnas *Todo · Current
+> Iteration · In progress · Fix Validation · Done*, con las tareas de los laboratorios) y **Convocatorias
+> Cruz Roja _ v2** (*Backlog · Ready · In progress · In review · Done*), que se usó para los refactorings
+> DA/SQ de la última iteración y es el de la captura.
 
 ### Tipos de tareas (etiquetas)
 
