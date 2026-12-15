@@ -159,6 +159,7 @@ jobs:
           targets = {
               ("JustificationUseCases.java", "java:S1068"),
               ("ServicesUseCases.java", "java:S6539"),
+              ("CalloutPlanning.java", "java:S6539"),
               ("OpenApiConfiguration.java", "java:S3776"),
               ("JpaHourTargetsQueryTest.java", "java:S5778"),
               ("OpenApiDocumentationTest.java", "java:S1117"),
