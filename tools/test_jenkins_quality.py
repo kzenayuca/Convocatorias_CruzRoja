@@ -81,6 +81,19 @@ class QualityGatesTest(unittest.TestCase):
         self.assertTrue(any(job["type"] == "activeScan" for job in jobs))
         self.assertTrue(plan["env"]["parameters"]["failOnWarning"])
 
+    def test_zap_spider_uses_a_web_only_context_and_scans_keep_the_api(self):
+        policy = {"spiderMinutes": 1, "activeScanMinutes": 2}
+        plan = plan_for("http://127.0.0.1:41001", "http://127.0.0.1:41002",
+                        "test-token", Path("/tmp/reports"), policy)
+        contexts = {item["name"]: item["urls"] for item in plan["env"]["contexts"]}
+        jobs = {job["type"]: job for job in plan["jobs"]}
+        # The protected API root answers 401: spidering it would be a plan warning.
+        self.assertEqual(["http://127.0.0.1:41002"],
+                         contexts[jobs["spider"]["parameters"]["context"]])
+        for scan in ("openapi", "activeScan"):
+            self.assertIn("http://127.0.0.1:41001",
+                          contexts[jobs[scan]["parameters"]["context"]])
+
     def test_zap_rejects_empty_reports_and_high_alerts(self):
         with tempfile.TemporaryDirectory() as root:
             file = Path(root, "report.json")

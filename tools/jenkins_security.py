@@ -22,10 +22,15 @@ def local_origin(value):
 def plan_for(api, web, token, reports, policy):
     api, web = local_origin(api), local_origin(web)
     context = "convocatorias-ci"
+    # ZAP 2.17+ spiders every URL of its context; the API root requires a token (401),
+    # which is a warning under failOnWarning. The spider gets a web-only context.
+    web_context = "convocatorias-web"
     return {
         "env": {
             "contexts": [{"name": context, "urls": [api, web],
-                          "includePaths": [re.escape(api) + "/.*", re.escape(web) + "/.*"]}],
+                          "includePaths": [re.escape(api) + "/.*", re.escape(web) + "/.*"]},
+                         {"name": web_context, "urls": [web],
+                          "includePaths": [re.escape(web) + "/.*"]}],
             "parameters": {"failOnError": True, "failOnWarning": True,
                            "continueOnFailure": False, "progressToStdout": False},
         },
@@ -43,7 +48,7 @@ def plan_for(api, web, token, reports, policy):
             {"type": "openapi", "parameters": {
                 "apiUrl": api + "/v3/api-docs", "targetUrl": api, "context": context}},
             {"type": "spider", "parameters": {
-                "context": context, "url": web, "maxDuration": policy["spiderMinutes"]}},
+                "context": web_context, "url": web, "maxDuration": policy["spiderMinutes"]}},
             {"type": "passiveScan-wait", "parameters": {"maxDuration": 1}},
             {"type": "activeScan", "parameters": {
                 "context": context, "maxScanDurationInMins": policy["activeScanMinutes"],

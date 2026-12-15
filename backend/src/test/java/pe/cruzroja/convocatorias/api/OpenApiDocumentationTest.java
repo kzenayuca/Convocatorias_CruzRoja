@@ -299,4 +299,19 @@ class OpenApiDocumentationTest {
         assertTrue(profile.has("radio_qualified"));
         assertFalse(profile.has("radioQualified"));
     }
+
+    @Test
+    void schemaNamesAreValidForStrictOpenApiImporters() throws Exception {
+        // ZAP rejects the whole contract when a component name contains '$'.
+        var spec = specification("");
+        var names = spec.path("components").path("schemas").fieldNames();
+        assertTrue(names.hasNext());
+        names.forEachRemaining(name -> assertTrue(name.matches("^[a-zA-Z0-9.\\-_]+$"), name));
+        var references = spec.findValues("$ref");
+        assertFalse(references.isEmpty());
+        for (var reference : references) {
+            assertFalse(
+                    spec.at(reference.asText().substring(1)).isMissingNode(), reference.asText());
+        }
+    }
 }
