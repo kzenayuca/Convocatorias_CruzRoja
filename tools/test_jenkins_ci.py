@@ -11,6 +11,25 @@ import jenkins_ci as ci
 
 
 class JenkinsHelpersTest(unittest.TestCase):
+    def test_api_fixtures_refuse_unowned_database_before_any_write(self):
+        with patch.object(ci, "verify_database_url", side_effect=ValueError("unowned")), \
+                patch.object(ci, "docker") as docker:
+            with self.assertRaisesRegex(ValueError, "unowned"):
+                ci.prepare_api_database({"database": "personal", "role": "api"})
+            docker.assert_not_called()
+
+    def test_api_fixtures_only_fill_null_targets_on_api_database(self):
+        with self.environment(), patch.object(ci, "verify_database_url") as verify, \
+                patch.object(ci, "docker") as docker:
+            ci.prepare_api_database({"database": "isolated", "role": "api"})
+            verify.assert_called_once_with("isolated", "api")
+            command = docker.call_args.args
+            self.assertEqual(("exec", ci.container_name("api")), command[:2])
+            self.assertIn("ON_ERROR_STOP=1", command)
+            self.assertIn("WHERE hours IS NULL", command[-1])
+            self.assertNotIn("DELETE", command[-1])
+            self.assertNotIn("updated_at", command[-1])
+
     def environment(self):
         return patch.dict(os.environ, {"BUILD_URL": "http://jenkins/job/ci/1/"})
 

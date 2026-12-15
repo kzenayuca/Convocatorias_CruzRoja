@@ -141,6 +141,17 @@ Newman usa las colecciones existentes en orden Membresía → Administración �
 Operaciones → Comunicaciones con `allowWrites=true` exclusivamente sobre su base
 desechable. No ejecutar estas escrituras contra tu base habitual.
 
+Antes de Newman, el helper verifica el dueño de la base `api` y completa solo metas
+nulas con fixtures positivos (200/100 horas). No altera migraciones, auditoría ni
+valores ya configurados. La colección rechaza un snapshot nulo/no restaurable antes
+de escribir: `null` no se convierte en cero. El runner cuenta escenarios por cursor
+e ID, no las peticiones auxiliares de login/preparación/limpieza. También exige los
+scripts finales, aserciones aprobadas y reportes JUnit no vacíos.
+
+Actions ejecuta además el mismo helper `api-tests` contra el JAR de Convocatorias
+y otro PostgreSQL desechable: el check Newman comprueba realmente los 60 escenarios,
+no solo la sintaxis del runner. Sigue sin sustituir la ejecución completa de Jenkins.
+
 ### JMeter y ZAP: alcance real
 
 Se conserva `health-load-test.jmx`: 100 peticiones a `/api/v1/health`.

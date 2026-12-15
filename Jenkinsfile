@@ -68,8 +68,8 @@ pipeline {
                     npm('install --include=dev --no-save --no-audit --no-fund @vitest/coverage-v8@4.1.12')
                     command('npm ci --prefix tools/ci --no-audit --no-fund',
                             'call npm.cmd ci --prefix tools/ci --no-audit --no-fund')
-                    command('node --test tools/ci/run-newman.test.cjs',
-                            'node --test tools/ci/run-newman.test.cjs')
+                    command('node --test tools/ci/run-newman.test.cjs tools/ci/postman-targets.test.cjs',
+                            'node --test tools/ci/run-newman.test.cjs tools/ci/postman-targets.test.cjs')
                     env.TEST_DB_URL = isUnix() ?
                         sh(script: 'python3 tools/jenkins_ci.py db-start', returnStdout: true).trim() :
                         bat(script: '@echo off\r\npython tools/jenkins_ci.py db-start', returnStdout: true).trim()
