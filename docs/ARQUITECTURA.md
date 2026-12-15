@@ -186,10 +186,19 @@ del código de producción ni sustituir métodos del dominio por cuerpos vacíos
 | Materiales y catálogo opcional | JPA sin herencia de adaptadores JDBC; nombres de actores consultados por lote |
 | Administración de metas de horas | Lecturas y escrituras JPA independientes; respuesta y auditoría conservadas |
 | Ciclo anual e historial de graduación | Adaptador JPA independiente; ciclos leídos con ORM e historial insertado mediante entidad |
-| Cuentas, convocatoria, inscripciones y asistencia | Escrituras JPA; algunas operaciones/proyecciones SQL conservadas |
+| Cuentas, convocatoria, inscripciones y asistencia | Adaptadores JPA con composición: escrituras JPA y capacidades SQL delegadas de forma explícita |
 | Auditoría, códigos, mantenimiento y cierres | Operaciones históricas explícitas, pendientes de revisión por capacidad |
 
-Los adaptadores restantes `Jpa* extends Jdbc*` son transitorios. No se elimina un adaptador hasta
+Los adaptadores `Jpa*` de cuentas, convocatorias, inscripciones y asistencia ya no extienden a los
+`Jdbc*` (DA-06): implementan los mismos contratos, escriben con JPA y delegan las capacidades heredadas
+al adaptador JDBC que usan como colaborador.
+
+| Adaptador | Escritura en JPA | Delegado a JDBC |
+|---|---|---|
+| `JpaCalloutRepository` | `create`, `edit`, `status`, `cancel`, `operation` | Lecturas, elegibilidad, códigos, responsable, fotos y baja de inscripciones al cancelar |
+| `JpaEnrollmentRepository` | `save`, `cancellation`, `clearCancellation`, `cancelReplaced`, `review`, `cancelIneligible` | Búsquedas, bloqueos, listados, compromisos y reemplazos |
+| `JpaAttendanceRepository` | `mark`, `confirm` | Registro, correcciones, revisiones, justificaciones, reportes y directorio |
+| `JpaVolunteerRepository` | `register`, `phone`, `save` | Perfiles, solicitudes de cambio y bloqueos |
 migrar y comprobar todos sus consumidores. Las tablas complejas se revisan después de comprender sus reglas.
 
 La consulta de metas usada por graduación pasa por `ContractGraduationSettings` y el contrato
