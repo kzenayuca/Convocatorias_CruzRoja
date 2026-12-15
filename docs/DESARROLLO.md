@@ -99,6 +99,8 @@ Con API y frontend de pruebas ya iniciados:
 ```
 
 Se puede utilizar Selenium remoto con `-Dselenium.url=http://localhost:4444`.
+En Jenkins, el job `Convocatorias_Funcionales` hace todo esto con base y puertos propios
+([JENKINS.md](JENKINS.md#8-job-funcional-selenium-convocatorias_funcionales)).
 No confundir `BUILD SUCCESS` con ejecución de pruebas omitidas; revisar cantidades y reportes.
 
 ## Reportes y calidad
@@ -116,7 +118,9 @@ Spotless no sustituye SonarLint; un análisis sin hallazgos no garantiza ausenci
 ## Integración continua
 
 El laboratorio Jenkins tiene su pipeline en `Jenkinsfile` y su configuración en
-[JENKINS.md](JENKINS.md). GitHub Actions se mantiene como respaldo independiente.
+[JENKINS.md](JENKINS.md). Selenium corre en Jenkins en un job aparte,
+`Convocatorias_Funcionales` (`Jenkinsfile.e2e`), no como etapa del pipeline principal:
+así no depende de SonarQube. GitHub Actions se mantiene como respaldo independiente.
 
 `.github/workflows/ci.yml` construye backend/frontend, ejecuta integración PostgreSQL efímera,
 comprueba formato y ejecuta Selenium con cobertura backend. Se conservan reportes y diagnóstico.

@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
@@ -50,7 +51,7 @@ class JenkinsHelpersTest(unittest.TestCase):
                 patch.object(jenkins_ci, "docker", return_value=inspected) as docker, \
                 self.assertRaisesRegex(ValueError, "ajeno"):
             jenkins_ci.db_stop()
-        self.assertEqual(1, docker.call_count)
+        self.assertFalse([c for c in docker.call_args_list if c.args[0] == "rm"])
 
     def test_cleanup_removes_only_its_own_container(self):
         build = "https://jenkins/job/backend/1/"
@@ -59,9 +60,15 @@ class JenkinsHelpersTest(unittest.TestCase):
         ]))
         with patch.dict(os.environ, {"BUILD_URL": build}), \
                 patch.object(jenkins_ci, "docker", return_value=inspected) as docker:
-            name = jenkins_ci.container_name()
+            names = [jenkins_ci.container_name(), jenkins_ci.container_name("e2e")]
             jenkins_ci.db_stop()
-        self.assertEqual(("rm", "--force", "--volumes", name), docker.call_args.args)
+        removed = [c.args[-1] for c in docker.call_args_list if c.args[0] == "rm"]
+        self.assertEqual(names, removed)
+
+    def test_e2e_database_is_a_separate_container_of_the_same_build(self):
+        with patch.dict(os.environ, {"BUILD_URL": "https://jenkins/job/backend/1/"}):
+            main, e2e = jenkins_ci.container_name(), jenkins_ci.container_name("e2e")
+        self.assertEqual(main + "-e2e", e2e)
 
     def test_missing_container_still_checks_daemon_availability(self):
         with patch.dict(os.environ, {"BUILD_URL": "https://jenkins/job/backend/1/"}), \
@@ -135,6 +142,75 @@ class JenkinsHelpersTest(unittest.TestCase):
         process.terminate.assert_called_once()
         process.wait.assert_called_once_with(timeout=20)
 
+    def e2e_environment(self):
+        return patch.dict(os.environ, {
+            "BUILD_URL": "https://jenkins/job/backend/1/",
+            "TEST_DB_USER": "convocatorias", "TEST_DB_PASSWORD": "convocatorias",
+        })
+
+    def run_e2e(self, selenium_exit, report_counts=None):
+        """Run e2e with every process and container mocked; return the mocks."""
+        process = Mock()
+        process.poll.return_value = None
+        mocks = {"Popen": Mock(return_value=process),
+                 "run": Mock(return_value=Mock(returncode=selenium_exit)),
+                 "process": process}
+        with tempfile.TemporaryDirectory() as root, self.e2e_environment(), \
+                patch.object(jenkins_ci.Path, "glob", return_value=[Path("app.jar")]), \
+                patch.object(jenkins_ci.Path, "is_file", return_value=True), \
+                patch.object(jenkins_ci, "BROWSER_REPORT", Path(root, "missing.xml")), \
+                patch.object(jenkins_ci.Path, "mkdir"), \
+                patch.object(jenkins_ci.Path, "open"), \
+                patch.object(jenkins_ci, "free_port", side_effect=[41001, 41002]), \
+                patch.object(jenkins_ci, "db_start",
+                             return_value="jdbc:postgresql://127.0.0.1:55434/convocatorias") as start, \
+                patch.object(jenkins_ci, "remove_owned_container") as remove, \
+                patch.object(jenkins_ci, "wait_ready"), \
+                patch.object(jenkins_ci, "verify_browser_report", return_value=report_counts or 5), \
+                patch.object(jenkins_ci.subprocess, "Popen", mocks["Popen"]), \
+                patch.object(jenkins_ci.subprocess, "run", mocks["run"]), \
+                patch("builtins.print"):
+            mocks["start"], mocks["remove"] = start, remove
+            try:
+                jenkins_ci.e2e()
+                mocks["error"] = None
+            except ValueError as error:
+                mocks["error"] = error
+            mocks["name"] = jenkins_ci.container_name("e2e")
+        return mocks
+
+    def test_e2e_runs_selenium_on_loopback_without_touching_unit_coverage(self):
+        mocks = self.run_e2e(selenium_exit=0)
+        self.assertIsNone(mocks["error"])
+        mocks["start"].assert_called_once_with("e2e")
+        api, web = (c.args[0] for c in mocks["Popen"].call_args_list)
+        self.assertIn("--server.address=127.0.0.1", api)
+        self.assertIn("--server.port=41001", api)
+        self.assertEqual(["127.0.0.1", "--port", "41002", "--strictPort"], web[3:])
+        web_env = mocks["Popen"].call_args_list[1].kwargs["env"]
+        self.assertEqual("http://127.0.0.1:41001", web_env["API_PROXY_TARGET"])
+        maven = mocks["run"].call_args.args[0]
+        self.assertIn("-Djacoco.skip=true", maven)
+        self.assertIn("-Dtest=BrowserTest", maven)
+        self.assertIn("-De2e.url=http://127.0.0.1:41002", maven)
+
+    def test_e2e_always_stops_processes_and_its_database_when_selenium_fails(self):
+        mocks = self.run_e2e(selenium_exit=1)
+        self.assertRegex(str(mocks["error"]), "Selenium fallo")
+        self.assertEqual(2, mocks["process"].terminate.call_count)
+        mocks["remove"].assert_called_once_with(mocks["name"])
+
+    def test_browser_report_rejects_skipped_or_empty_runs(self):
+        with tempfile.TemporaryDirectory() as root:
+            report = Path(root, "TEST-BrowserTest.xml")
+            with patch.object(jenkins_ci, "BROWSER_REPORT", report):
+                for attributes in ('tests="0"', 'tests="5" skipped="5"', 'tests="5" failures="1"'):
+                    report.write_text(f"<testsuite {attributes}/>")
+                    with self.subTest(attributes=attributes), self.assertRaises(ValueError):
+                        jenkins_ci.verify_browser_report()
+                report.write_text('<testsuite tests="5" skipped="0" failures="0" errors="0"/>')
+                self.assertEqual(5, jenkins_ci.verify_browser_report())
+
     def test_jenkinsfile_has_real_stages_publishers_and_no_embedded_token(self):
         text = (Path(__file__).resolve().parents[1] / "Jenkinsfile").read_text()
         for marker in ("checkout scm", "isUnix()", "-Pquality verify", "junit testResults:",
@@ -143,6 +219,18 @@ class JenkinsHelpersTest(unittest.TestCase):
         self.assertNotIn("squ_", text)
         self.assertNotIn("-Dsonar.token=", text)
         self.assertIn("SCANNER_OUTCOME", text)
+        # Selenium lives in its own job so a Quality Gate failure never hides it.
+        self.assertNotIn("jenkins_ci.py e2e", text)
+
+    def test_functional_jenkinsfile_runs_selenium_without_sonarqube(self):
+        text = (Path(__file__).resolve().parents[1] / "Jenkinsfile.e2e").read_text()
+        for marker in ("checkout scm", "isUnix()", "jdk 'JAVA'", "timestamps()",
+                       "disableConcurrentBuilds()", "buildDiscarder(", "google-chrome",
+                       "22.12", "-DskipTests package", "npm('ci", "jenkins_ci.py e2e",
+                       "jenkins_ci.py db-stop", "BrowserTest.xml", "-failure.png"):
+            self.assertIn(marker, text)
+        for sonar in ("SONAR_", "sonarqube-token", "sonar-scanner", "sonar-check", "ci_sonar"):
+            self.assertNotIn(sonar, text)
 
 
 if __name__ == "__main__":
