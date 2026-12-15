@@ -149,6 +149,15 @@ public class JdbcEnrollmentRepository extends JdbcSupport implements EnrollmentR
                 user);
     }
 
+    public Set<Integer> confirmedServiceYears(UUID user, LocalDateTime from) {
+        return new TreeSet<>(
+                db.queryForList(
+                        "SELECT DISTINCT EXTRACT(YEAR FROM c.start_at)::int FROM enrollments e JOIN callouts c ON c.id=e.callout_id WHERE e.volunteer_id=? AND e.status='CONFIRMADA' AND c.start_at>=?",
+                        Integer.class,
+                        user,
+                        from));
+    }
+
     public List<Map<String, Object>> activeForUser(UUID c, UUID u) {
         return rows(
                 "SELECT * FROM enrollments WHERE callout_id=? AND volunteer_id=? AND status IN ('PENDIENTE','CONFIRMADA','PENDIENTE_REEMPLAZO')",

@@ -42,6 +42,12 @@ public interface EnrollmentRepository {
 
     List<UUID> commitments(UUID user);
 
+    /**
+     * Años de los servicios con inscripción confirmada del voluntario que empiezan desde {@code
+     * from}.
+     */
+    Set<Integer> confirmedServiceYears(UUID user, LocalDateTime from);
+
     List<Map<String, Object>> activeForUser(UUID callout, UUID user);
 
     void cancelIneligible(UUID enrollment);

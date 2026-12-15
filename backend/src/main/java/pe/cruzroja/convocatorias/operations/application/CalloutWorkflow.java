@@ -2,6 +2,7 @@ package pe.cruzroja.convocatorias.operations.application;
 
 import static pe.cruzroja.convocatorias.shared.application.Projection.*;
 
+import java.time.LocalDateTime;
 import java.util.*;
 import pe.cruzroja.convocatorias.operations.domain.*;
 import pe.cruzroja.convocatorias.shared.application.*;
@@ -255,6 +256,10 @@ public class CalloutWorkflow extends UseCaseSupport implements ServiceParticipat
 
     public void lockCommitments(UUID user) {
         for (var id : enrollments.commitments(user)) locked(id);
+    }
+
+    public Set<Integer> commitmentYears(UUID user, LocalDateTime from) {
+        return enrollments.confirmedServiceYears(user, from);
     }
 
     public void reevaluate(UUID user) {

@@ -239,7 +239,11 @@ public class AccountsUseCases extends UseCaseSupport {
                         assessment.balance(), assessment.target()),
                 reviewComment);
         cycles.register(volunteerId, now().getYear(), actor().id(), now());
-        cycles.preserveCommitments(volunteerId, actor().id(), now());
+        cycles.preserveCommitments(
+                volunteerId,
+                participation.commitmentYears(volunteerId, now()),
+                actor().id(),
+                now());
     }
 
     private void notifyAccountReview(UUID volunteerId, Review review) {
