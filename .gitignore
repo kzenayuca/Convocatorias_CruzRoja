@@ -16,3 +16,4 @@ __pycache__/
 *.pyc
 .scannerwork/
 frontend/.scannerwork/
+tools/ci/node_modules/

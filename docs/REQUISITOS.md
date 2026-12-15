@@ -18,6 +18,30 @@ no una plataforma de despacho de emergencias ni una certificadora de cursos.
 
 Responsable no es un rol global. Graduación, rol, estado y habilitaciones son conceptos distintos.
 
+### Lenguaje ubicuo del rediseño
+
+Glosario de trabajo, pendiente de validación explícita con Jefatura y voluntarios:
+
+| Término | Significado acordado en los requisitos | Nombre en código |
+|---|---|---|
+| Convocatoria | Actividad para la que se publica una oportunidad y se compone un equipo | Callout |
+| Servicio | Convocatoria de tipo SERVICIO cuya ejecución tiene apertura, marcas y cierre | Callout / ServiceWindow |
+| Inscripción | Compromiso de una persona con una convocatoria y un puesto | Enrollment |
+| Ciclo anual | Registro administrativo por persona/año; no inscripción a una convocatoria | AnnualEnrollment |
+| Voluntario | Persona cuya cuenta y condición administra Membresía | Volunteer |
+| Participante | Perspectiva de esa persona para evaluar un puesto en Operaciones | Participant |
+| Responsable | Función por convocatoria; no rol global ni cupo adicional | ResponsibleManagement |
+| Graduación | Cambio de condición aprobado por Jefatura, apoyado en saldo y meta | GraduationEligibility / Volunteer |
+| Completa | Cobertura suficiente del equipo; no finalización de ejecución | CalloutStatus |
+| Meta de horas | Umbral institucional por condición, propiedad de Administración | HourTargets |
+| Comunicado | Publicación institucional dirigida a un colectivo | Announcement |
+| Notificación | Aviso personal, también originado por procesos distintos de comunicados | Notification |
+
+Los términos internos históricos (`CERRADA`, `CONFIRMADA`) conservan su correspondencia con
+“Completa” y “ACEPTADA” en la presentación. Cambiarlos requiere revisar contratos y datos existentes,
+no renombrarlos parcialmente. La propiedad y las relaciones entre contextos están en
+[ARQUITECTURA.md](ARQUITECTURA.md#límites-propiedad-y-mapa-de-contextos).
+
 ## 2. Recorrido principal
 
 1. La persona solicita cuenta. Queda `PENDIENTE`, `VOLUNTARIO` y sin graduación.
@@ -119,7 +143,7 @@ a `backend/src/test/java/pe/cruzroja/convocatorias`.
 
 | Requisito u objetivo | Archivo que lo demuestra | Prueba/evidencia | Pendiente |
 |---|---|---|---|
-| RN24: administrar metas decimales y actualizarlas conjuntamente | `administration/infrastructure/JpaAdministrationRepository.java`, `administration/domain/HourTargets.java`, `operations/infrastructure/JpaGraduationSettings.java` | `api/AdministrationPersistenceTest`: persistencia, JSON, auditoría, rollback y lectura de metas para graduación; `api/JpaGraduationSettingsTest`: selección de condición; `api/WorkflowTest`: contrato HTTP | Validación con el usuario |
+| RN24: administrar metas decimales y actualizarlas conjuntamente | `administration/infrastructure/JpaAdministrationRepository.java`, `administration/domain/HourTargets.java`, `administration/infrastructure/JpaHourTargetsQuery.java`, `shared/application/HourTargetsQuery.java`, `operations/infrastructure/ContractGraduationSettings.java` | `api/AdministrationPersistenceTest`: persistencia, JSON, auditoría, rollback y lectura por contrato; `api/JpaHourTargetsQueryTest` y `api/ContractGraduationSettingsTest`: condición, precisión y errores; `architecture/ArchitectureTest`: propiedad del mapeo; `api/WorkflowTest`: contrato HTTP | Validación con el usuario |
 | RF10: avisos personales y primera lectura | `communications/domain/Notification.java`, `communications/infrastructure/JpaNoticeRepository.java` | `communications/domain/NotificationTest`, `api/CommunicationPersistenceTest` | Validación con el usuario |
 | RF11 / RN08 y RN25: ciclo único por persona/año, compromisos e historial de graduación | `membership/infrastructure/JpaAnnualEnrollmentRepository.java`, `membership/infrastructure/persistence/AnnualEnrollmentEntity.java`, `membership/infrastructure/persistence/GraduationHistoryEntity.java` | `api/AnnualEnrollmentPersistenceTest`: orden/JSON, metadatos heredados, conservación selectiva, historial, rollback y concurrencia; `api/WorkflowTest`: permisos y reglas por HTTP | Las inserciones idempotentes de ciclos conservan SQL nativo JPA; validación con el usuario |
 | Integridad: entrega única de avisos bajo concurrencia | `communications/infrastructure/JpaNotificationPublisher.java` | `api/CommunicationPersistenceTest.concurrentUniqueDeliveryProducesOneNoticeWithoutPoisoningTransactions` | Medición con carga representativa |

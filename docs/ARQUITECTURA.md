@@ -22,6 +22,88 @@ DDD no exige una base por contexto ni un agregado por tabla.
 
 `shared` contiene contratos comunes; `bootstrap` conecta componentes y transacciones. No son áreas del negocio.
 
+## Límites, propiedad y mapa de contextos
+
+Los cuatro módulos son los contextos propuestos del rediseño. Su vocabulario debe validarse con
+Jefatura y voluntarios; las carpetas por sí solas no demuestran que los límites sean correctos.
+
+| Propietario | Modelos propios | Datos principales | Fuera de su responsabilidad |
+|---|---|---|---|
+| Membresía | Volunteer, AnnualEnrollment | users, volunteer_profiles, annual_enrollments, graduation_history | Decidir cupos, cruces y horas reconocidas |
+| Operaciones | Callout, Enrollment, Participant, Attendance, Justification, MaterialRequest | callouts, enrollments, attendance_records, incidencias, cierres y solicitudes de materiales | Activar cuentas o configurar metas institucionales |
+| Administración | HourTargets | volunteer_hour_targets | Calcular asistencia o aprobar la condición de graduado |
+| Comunicaciones | Announcement, Notification | announcements, notifications | Decidir si una inscripción o graduación procede |
+
+Operaciones agrupa planificación, ejecución y apoyo de la participación. No se divide en esta entrega:
+su autonomía interna debe evaluarse con el negocio antes de crear contextos adicionales.
+Para graduación, Operaciones informa saldo/elegibilidad; Membresía administra la condición aprobada.
+
+### Representaciones de persona
+
+- `membership/domain/Volunteer`: agregado de cuenta, rol, estado y habilitaciones.
+- `operations/domain/Participant`: perspectiva de elegibilidad para un puesto, no otra cuenta.
+- `MaterialActorEntity` y `NoticeRecipientEntity`: proyecciones técnicas de lectura, no agregados.
+
+Compartir identidad no implica compartir clases ni autoridad de escritura. Las proyecciones que
+mapean `users` todavía dependen del esquema de Membresía; son deuda pendiente, no aislamiento completo.
+
+### Comunicación síncrona y contratos
+
+Los contratos intermodulares residen inicialmente en `shared/application`, sin entidades JPA ni
+implementaciones. Esto evita dependencias cíclicas Java entre Membresía y Operaciones.
+Cada contrato tiene un proveedor responsable de su significado y consumidores identificados:
+
+| Contrato | Proveedor | Consumidor | Estado |
+|---|---|---|---|
+| HourTargetsQuery | Administración | Operaciones | Implementado; lectura decimal por condición |
+| GraduationEligibility | Operaciones | Membresía | Implementado; evaluación de saldo/meta |
+| ServiceParticipation | Operaciones | Membresía | Implementado; bloqueo y reevaluación |
+| NotificationPublisher | Comunicaciones | Módulos que generan avisos | Implementado; persiste dentro de la transacción |
+| VolunteerEligibility | Membresía | Operaciones | Implementado previamente; condición, habilitación anual y cuentas activas |
+| Consulta de nombres/destinatarios | Membresía | Operaciones y Comunicaciones | Pendiente: existen proyecciones sobre users |
+| Consulta de compromisos futuros | Operaciones | Membresía | Implementada en `ServiceParticipation.commitmentYears`; conserva ciclos al graduar |
+
+`shared` es principalmente un espacio neutral de contratos; no se considera automáticamente un
+Shared Kernel de dominio ni debe acumular reglas de los cuatro contextos.
+Las llamadas son Java, no HTTP entre módulos. REST conecta frontend y backend.
+No hay broker ni comunicación asíncrona intermodular en este diseño.
+
+### Flujo de metas: frontera implementada
+
+```text
+GraduationTracking (Operaciones)
+  -> GraduationSettings (puerto local)
+  -> ContractGraduationSettings (adaptador/traducción BigDecimal -> Double)
+  -> HourTargetsQuery (contrato compartido)
+  -> JpaHourTargetsQuery (Administración)
+  -> HourTargetEntity / volunteer_hour_targets
+```
+
+El contrato devuelve un `BigDecimal` por condición explícita (`FORMACION`/`GRADUADO`); no expone
+el agregado ni la entidad persistente. No autoriza escrituras ni sustituye la autorización de los
+casos de uso de entrada. La configuración inexistente conserva el error de acceso a datos previo,
+sin inventar una meta cero; una columna nula conserva su valor nulo.
+La consulta participa en la transacción existente y no mantiene caché propia. La escritura de metas
+conserva su flush y auditoría. Operaciones mantiene la conversión a `Double` por compatibilidad.
+
+`bootstrap/UseCaseConfiguration` conecta casos de uso y transacciones al arrancar: no descubre ni
+habilita módulos por request. La coordinación de negocio permanece en los casos de uso.
+
+### Encapsulación y pendientes
+
+ArchUnit prohíbe importaciones entre módulos de negocio y comprueba que la tabla de metas solo
+se mapee en Administración y que el adaptador de graduación no use ORM/JDBC.
+Esto no inspecciona SQL/JPQL arbitrario ni reemplaza una revisión de propiedad de datos.
+Las clases públicas y subpaquetes por capa no ofrecen todavía aislamiento completo de compilación.
+
+Siguientes entregas: directorio y destinatarios y revisión de lecturas residuales de perfiles.
+La conservación de compromisos al graduar ya usa `ServiceParticipation.commitmentYears`.
+La elegibilidad/ciclo anual ya usa
+`VolunteerEligibility`; no se vuelve a implementar. Cada migración debe preservar contratos HTTP, atomicidad y bloqueos.
+Persisten mapas no tipados y acoplamientos SQL. Las transacciones de casos de uso se
+seleccionan mediante `@WriteTransaction`, no por nombres de métodos.
+No se afirma que el rediseño completo esté terminado.
+
 ## Capas y dependencias
 
 ```text
@@ -106,15 +188,24 @@ del código de producción ni sustituir métodos del dominio por cuerpos vacíos
 | Materiales y catálogo opcional | JPA sin herencia de adaptadores JDBC; nombres de actores consultados por lote |
 | Administración de metas de horas | Lecturas y escrituras JPA independientes; respuesta y auditoría conservadas |
 | Ciclo anual e historial de graduación | Adaptador JPA independiente; ciclos leídos con ORM e historial insertado mediante entidad |
-| Cuentas, convocatoria, inscripciones y asistencia | Escrituras JPA; algunas operaciones/proyecciones SQL conservadas |
+| Cuentas, convocatoria, inscripciones y asistencia | Adaptadores JPA con composición: escrituras JPA y capacidades SQL delegadas de forma explícita |
 | Auditoría, códigos, mantenimiento y cierres | Operaciones históricas explícitas, pendientes de revisión por capacidad |
 
-Los adaptadores restantes `Jpa* extends Jdbc*` son transitorios. No se elimina un adaptador hasta
+Los adaptadores `Jpa*` de cuentas, convocatorias, inscripciones y asistencia ya no extienden a los
+`Jdbc*` (DA-06): implementan los mismos contratos, escriben con JPA y delegan las capacidades heredadas
+al adaptador JDBC que usan como colaborador.
+
+| Adaptador | Escritura en JPA | Delegado a JDBC |
+|---|---|---|
+| `JpaCalloutRepository` | `create`, `edit`, `status`, `cancel`, `operation` | Lecturas, elegibilidad, códigos, responsable, fotos y baja de inscripciones al cancelar |
+| `JpaEnrollmentRepository` | `save`, `cancellation`, `clearCancellation`, `cancelReplaced`, `review`, `cancelIneligible` | Búsquedas, bloqueos, listados, compromisos y reemplazos |
+| `JpaAttendanceRepository` | `mark`, `confirm` | Registro, correcciones, revisiones, justificaciones, reportes y directorio |
+| `JpaVolunteerRepository` | `register`, `phone`, `save` | Perfiles, solicitudes de cambio y bloqueos |
 migrar y comprobar todos sus consumidores. Las tablas complejas se revisan después de comprender sus reglas.
 
-La consulta de metas usada por graduación (`operations/infrastructure/JpaGraduationSettings`)
-también usa JPA, mediante una proyección mínima de lectura propia de Operaciones, sin depender
-de las entidades de Administración. No se modifica el contrato numérico del cálculo de graduación.
+La consulta de metas usada por graduación pasa por `ContractGraduationSettings` y el contrato
+compartido `HourTargetsQuery`. Solo Administración consulta su entidad `HourTargetEntity` mediante
+`JpaHourTargetsQuery`; Operaciones ya no mapea esa tabla. No se modifica el contrato numérico del cálculo.
 
 Hibernate utiliza JDBC internamente: se retira el uso directo de JdbcTemplate por capacidad, no el
 driver de PostgreSQL. Flyway mantiene SQL versionado. La entrega única de avisos usa una sentencia

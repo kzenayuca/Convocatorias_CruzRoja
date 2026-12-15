@@ -2,6 +2,7 @@ package pe.cruzroja.convocatorias.shared.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.core.jackson.ModelResolver;
+import io.swagger.v3.core.jackson.TypeNameResolver;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.info.Info;
@@ -29,7 +30,22 @@ public class OpenApiConfiguration {
     @Bean
     ModelResolver apiModelResolver(ObjectMapper objectMapper) {
         // La documentación debe respetar los mixins snake_case de las respuestas reales.
-        return new ModelResolver(objectMapper);
+        return new ModelResolver(objectMapper, new SchemaNames());
+    }
+
+    /**
+     * Nombres completos y únicos, pero válidos en OpenAPI: el '$' de las clases anidadas no cumple
+     * ^[a-zA-Z0-9.\-_]+$ y los importadores estrictos (ZAP) rechazan el contrato.
+     */
+    static final class SchemaNames extends TypeNameResolver {
+        SchemaNames() {
+            setUseFqn(true);
+        }
+
+        @Override
+        protected String getNameOfClass(Class<?> type) {
+            return super.getNameOfClass(type).replace('$', '.');
+        }
     }
 
     private static final String BEARER = "BearerAuth";

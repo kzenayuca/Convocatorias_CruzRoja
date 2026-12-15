@@ -63,6 +63,12 @@ jobs:
             backend/target/surefire-reports/
             backend/target/site/jacoco/
             backend/target/ci-summary.md
+      - name: Compartir JAR para Newman sobre una base independiente
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-newman-jar
+          if-no-files-found: error
+          path: backend/target/convocatorias-backend-*.jar
       - name: Resolver dependencias Java para Scanner CLI
         # Scanner CLI necesita las dependencias Java además del bytecode.
         # Se resuelven con el mismo POM que se acaba de construir.
@@ -180,6 +186,11 @@ jobs:
           npm install --include=dev --no-save --no-audit --no-fund @vitest/coverage-v8@4.1.12
       - name: Validar TypeScript
         run: npm run check
+      - name: Contratos del runner Newman (sin ejecutar la API)
+        working-directory: .
+        run: |
+          npm ci --prefix tools/ci --no-audit --no-fund
+          node --test tools/ci/run-newman.test.cjs tools/ci/postman-targets.test.cjs
       - name: Pruebas frontend con cobertura LCOV y reporte JUnit
         run: >-
           npm run test -- --coverage --coverage.provider=v8
@@ -210,6 +221,45 @@ jobs:
           name: frontend-dist
           if-no-files-found: error
           path: frontend/dist/
+
+  api:
+    name: Newman · 60 escenarios sobre Convocatorias
+    needs: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      BUILD_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/api-${{ github.run_attempt }}
+      TZ: America/Lima
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/ci/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-newman-jar
+          path: backend/target
+      - name: Instalar Newman fijado
+        run: npm ci --prefix tools/ci --no-audit --no-fund
+      - name: Cuatro colecciones, fixtures exclusivos y reportes comprobados
+        run: python3 tools/jenkins_ci.py api-tests
+      - name: Retirar solo bases de esta ejecución
+        if: always()
+        run: python3 tools/jenkins_ci.py db-stop
+      - name: Conservar JUnit y diagnóstico Newman
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: newman-convocatorias
+          path: |
+            backend/target/postman/
+            backend/target/jenkins-evidence/api-backend.log
 
   funcionales:
     runs-on: ubuntu-24.04

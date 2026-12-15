@@ -43,6 +43,14 @@ class SonarEvidenceTest(unittest.TestCase):
                 )
         self.assertEqual("/api/users/change_password: HTTP 400", str(raised.exception))
 
+    def test_token_uses_basic_auth_accepted_by_sonarqube_9_and_newer(self):
+        # SonarQube 9.9 LTS answers 401 to "Bearer"; token-as-user works on 9.9 and 25.x.
+        authorization = ci_sonar.Sonar("http://localhost", token="squ_example").authorization
+        self.assertEqual("Basic c3F1X2V4YW1wbGU6", authorization)
+        self.assertNotIn("Bearer", authorization)
+        admin = ci_sonar.Sonar("http://localhost", password="secret").authorization
+        self.assertEqual("Basic YWRtaW46c2VjcmV0", admin)
+
     def test_startup_tolerates_reset_and_starting_status(self):
         client = Mock()
         client.request.side_effect = [

@@ -8,6 +8,12 @@ function ensure(condition, message) {
     if (!condition) throw new Error(message);
 }
 
+function restorableTarget(value) {
+    // Do not turn null/empty/boolean into zero: the write API cannot restore them.
+    return typeof value === 'number' && Number.isFinite(value) && value > 0
+        && value <= 100000 && Math.abs(value * 100 - Math.round(value * 100)) < 1e-7;
+}
+
 function assertThat(name, assertion) {
     pm.test(name, assertion);
 }
@@ -100,6 +106,8 @@ async function cleanup() {
                 const restored = (await authorized('volunteer', 'GET', '/profile')).json();
                 ensure(restored.phone === entry.phone, 'No se restauró el teléfono.');
             } else if (entry.kind === 'targets') {
+                ensure(restorableTarget(entry.trainingHours) && restorableTarget(entry.graduateHours),
+                    'Snapshot de metas no restaurable; no se enviara PUT. Revise bddRecovery.');
                 let current = (await authorized('chief', 'GET', '/administration')).json();
                 if (Number(current.training_hours) !== entry.trainingHours || Number(current.graduate_hours) !== entry.graduateHours) {
                     await authorized('chief', 'PUT', '/administration', {

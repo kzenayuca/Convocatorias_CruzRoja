@@ -22,6 +22,33 @@ class AccountProfileValidationTest {
         assertThrows(IllegalArgumentException.class, () -> profile(document));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"900000001", "+51 999 111 222", "(054) 123-456", "054123"})
+    void acceptsRealPhoneFormats(String phone) {
+        assertEquals(phone, new AccountsUseCases.Phone(phone).phone());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(
+            strings = {
+                "phone",
+                "../../etc/passwd",
+                "999",
+                "12345",
+                "9991112223334445",
+                "99 91 1a",
+                "+51+999111222",
+                "９９９１１１２２２"
+            })
+    void rejectsTextThatIsNotAPhoneNumber(String phone) {
+        assertThrows(IllegalArgumentException.class, () -> new AccountsUseCases.Phone(phone));
+        var validProfile = profile("01234567");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new AccountsUseCases.Registration(validProfile, "secreta123", phone));
+    }
+
     private AccountsUseCases.Profile profile(String document) {
         return new AccountsUseCases.Profile(
                 "Ana", "Torres", "ana@example.pe", document, "Estudiante");

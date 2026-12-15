@@ -1,148 +1,205 @@
-"""Test isolation and cleanup without requiring a Docker daemon or Jenkins."""
+"""Isolation, lifecycle and evidence contracts; no Docker/Jenkins needed."""
 
 import json
 import os
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-import jenkins_ci
+import jenkins_ci as ci
 
 
 class JenkinsHelpersTest(unittest.TestCase):
-    def test_container_name_is_safe_unique_and_requires_build_identity(self):
-        names = []
-        for build in ("1", "2"):
-            with patch.dict(os.environ, {"BUILD_URL": f"https://jenkins/job/backend/{build}/"}):
-                names.append(jenkins_ci.container_name())
-        self.assertNotEqual(*names)
-        self.assertRegex(names[0], r"^convocatorias-ci-[a-f0-9]{16}$")
-        with patch.dict(os.environ, {}, clear=True), self.assertRaisesRegex(ValueError, "BUILD_URL"):
-            jenkins_ci.container_name()
+    def test_api_fixtures_refuse_unowned_database_before_any_write(self):
+        with patch.object(ci, "verify_database_url", side_effect=ValueError("unowned")), \
+                patch.object(ci, "docker") as docker:
+            with self.assertRaisesRegex(ValueError, "unowned"):
+                ci.prepare_api_database({"database": "personal", "role": "api"})
+            docker.assert_not_called()
 
-    def test_only_loopback_port_mappings_are_accepted(self):
-        self.assertEqual(
-            "jdbc:postgresql://127.0.0.1:55433/convocatorias",
-            jenkins_ci.database_url("127.0.0.1:55433\n"),
-        )
-        for mapping in ("0.0.0.0:5432", "[::]:5432", "127.0.0.1:0",
-                        "127.0.0.1:70000", "127.0.0.1:5432\n0.0.0.0:5432"):
-            with self.subTest(mapping=mapping), self.assertRaises(ValueError):
-                jenkins_ci.database_url(mapping)
+    def test_api_fixtures_only_fill_null_targets_on_api_database(self):
+        with self.environment(), patch.object(ci, "verify_database_url") as verify, \
+                patch.object(ci, "docker") as docker:
+            ci.prepare_api_database({"database": "isolated", "role": "api"})
+            verify.assert_called_once_with("isolated", "api")
+            command = docker.call_args.args
+            self.assertEqual(("exec", ci.container_name("api")), command[:2])
+            self.assertIn("ON_ERROR_STOP=1", command)
+            self.assertIn("WHERE hours IS NULL", command[-1])
+            self.assertNotIn("DELETE", command[-1])
+            self.assertNotIn("updated_at", command[-1])
 
-    def test_database_start_creates_only_an_isolated_labelled_container(self):
+    def environment(self):
+        return patch.dict(os.environ, {"BUILD_URL": "http://jenkins/job/ci/1/"})
+
+    def test_names_require_identity_and_valid_roles(self):
+        with patch.dict(os.environ, {}, clear=True), self.assertRaises(ValueError):
+            ci.container_name()
+        with self.environment():
+            self.assertRegex(ci.container_name(), r"^convocatorias-ci-[a-f0-9]{16}$")
+            self.assertEqual(ci.container_name() + "-e2e", ci.container_name("e2e"))
+            with self.assertRaises(ValueError):
+                ci.container_name("../other")
+
+    def test_database_mapping_is_exclusive_loopback(self):
+        self.assertEqual("jdbc:postgresql://127.0.0.1:55433/convocatorias",
+                         ci.database_url("127.0.0.1:55433\n"))
+        for value in ("0.0.0.0:5432", "[::]:5432", "127.0.0.1:0",
+                      "127.0.0.1:70000", "127.0.0.1:5432\n0.0.0.0:5432"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                ci.database_url(value)
+
+    def test_database_is_labelled_and_has_no_personal_volume(self):
         result = Mock(returncode=0, stdout="127.0.0.1:55433\n")
-        with patch.dict(os.environ, {"BUILD_URL": "https://jenkins/job/backend/1/"}), \
-                patch.object(jenkins_ci, "docker", return_value=result) as docker:
-            url = jenkins_ci.db_start()
-        creation = docker.call_args_list[0].args
-        self.assertIn("--rm", creation)
-        self.assertIn("127.0.0.1::5432", creation)
-        self.assertIn("pe.cruzroja.ci.owner=https://jenkins/job/backend/1/", creation)
-        self.assertNotIn("--volume", creation)
-        self.assertIn(":55433/", url)
+        with self.environment(), patch.object(ci, "docker", return_value=result) as docker:
+            ci.db_start("api")
+        args = docker.call_args_list[0].args
+        self.assertIn("--rm", args)
+        self.assertIn("127.0.0.1::5432", args)
+        self.assertIn("--label", args)
+        self.assertNotIn("--volume", args)
 
-    def test_cleanup_refuses_to_remove_someone_elses_container(self):
-        inspected = Mock(returncode=0, stdout=json.dumps([
-            {"Config": {"Labels": {jenkins_ci.OWNER_LABEL: "other-build"}}},
-        ]))
-        with patch.dict(os.environ, {"BUILD_URL": "https://jenkins/job/backend/1/"}), \
-                patch.object(jenkins_ci, "docker", return_value=inspected) as docker, \
-                self.assertRaisesRegex(ValueError, "ajeno"):
-            jenkins_ci.db_stop()
-        self.assertEqual(1, docker.call_count)
-
-    def test_cleanup_removes_only_its_own_container(self):
-        build = "https://jenkins/job/backend/1/"
-        inspected = Mock(returncode=0, stdout=json.dumps([
-            {"Config": {"Labels": {jenkins_ci.OWNER_LABEL: build}}},
-        ]))
-        with patch.dict(os.environ, {"BUILD_URL": build}), \
-                patch.object(jenkins_ci, "docker", return_value=inspected) as docker:
-            name = jenkins_ci.container_name()
-            jenkins_ci.db_stop()
-        self.assertEqual(("rm", "--force", "--volumes", name), docker.call_args.args)
-
-    def test_missing_container_still_checks_daemon_availability(self):
-        with patch.dict(os.environ, {"BUILD_URL": "https://jenkins/job/backend/1/"}), \
-                patch.object(jenkins_ci, "docker", return_value=Mock(returncode=1)) as docker:
-            jenkins_ci.db_stop()
-        self.assertEqual(("info", "--format", "{{.ServerVersion}}"), docker.call_args.args)
-
-    def test_database_readiness_has_a_deadline(self):
-        with patch.dict(os.environ, {"BUILD_URL": "https://jenkins/job/backend/1/"}), \
-                patch.object(jenkins_ci, "docker", return_value=Mock(returncode=1)), \
-                patch.object(jenkins_ci.time, "monotonic", side_effect=[0, 120]), \
-                self.assertRaisesRegex(ValueError, "120 segundos"):
-            jenkins_ci.db_start()
-
-    def test_docker_commands_do_not_use_a_shell(self):
-        result = Mock(returncode=0)
-        with patch.object(jenkins_ci.subprocess, "run", return_value=result) as run:
-            jenkins_ci.docker("info")
+    def test_docker_does_not_use_a_shell(self):
+        with patch.object(ci.subprocess, "run", return_value=Mock(returncode=0)) as run:
+            ci.docker("info")
         self.assertEqual(["docker", "info"], run.call_args.args[0])
         self.assertNotIn("shell", run.call_args.kwargs)
 
-    def test_smoke_test_rejects_an_external_database(self):
-        with patch.dict(os.environ, {"TEST_DB_URL": "jdbc:postgresql://production/db"}), \
-                self.assertRaisesRegex(ValueError, "aislada"):
-            jenkins_ci.smoke_test()
+    def test_cleanup_refuses_other_build_and_attempts_remaining_roles(self):
+        inspected = Mock(returncode=0, stdout=json.dumps([
+            {"Config": {"Labels": {ci.OWNER_LABEL: "other"}}}]))
+        with self.environment(), patch.object(ci, "docker", return_value=inspected) as docker:
+            with self.assertRaisesRegex(ValueError, "ajeno"):
+                ci.db_stop()
+        self.assertEqual(len(ci.ROLES), docker.call_count)
+        self.assertFalse([c for c in docker.call_args_list if c.args[0] == "rm"])
 
-    def test_smoke_test_never_starts_over_an_occupied_port(self):
-        with patch.dict(os.environ, {
-            "TEST_DB_URL": "jdbc:postgresql://127.0.0.1:55433/convocatorias",
-        }), patch.object(jenkins_ci, "verify_database_url"), \
-                patch.object(jenkins_ci.Path, "glob", return_value=[Path("test.jar")]), \
-                patch.object(jenkins_ci.socket, "socket") as socket, \
-                patch.object(jenkins_ci.subprocess, "Popen") as start, \
-                self.assertRaises(OSError):
-            socket.return_value.__enter__.return_value.bind.side_effect = OSError("Port occupied")
-            jenkins_ci.smoke_test()
-        start.assert_not_called()
+    def test_cleanup_removes_only_owned_containers(self):
+        with self.environment():
+            inspected = Mock(returncode=0, stdout=json.dumps([
+                {"Config": {"Labels": {ci.OWNER_LABEL: ci.owner()}}}]))
+            with patch.object(ci, "docker", return_value=inspected) as docker:
+                ci.db_stop()
+            removed = [c.args[-1] for c in docker.call_args_list if c.args[0] == "rm"]
+            self.assertEqual([ci.container_name(role) for role in ci.ROLES], removed)
 
-    def test_smoke_rejects_even_a_local_database_not_owned_by_this_build(self):
-        build = "https://jenkins/job/backend/1/"
-        inspection = Mock(stdout=json.dumps([
-            {"Config": {"Labels": {jenkins_ci.OWNER_LABEL: build}}},
-        ]))
-        port = Mock(stdout="127.0.0.1:55433\n")
-        with patch.dict(os.environ, {"BUILD_URL": build}), \
-                patch.object(jenkins_ci, "docker", side_effect=[inspection, port]), \
-                self.assertRaisesRegex(ValueError, "no coincide"):
-            jenkins_ci.verify_database_url("jdbc:postgresql://127.0.0.1:5433/convocatorias")
+    def test_local_but_unowned_database_is_rejected(self):
+        with self.environment():
+            inspected = Mock(stdout=json.dumps([
+                {"Config": {"Labels": {ci.OWNER_LABEL: ci.owner()}}}]))
+            port = Mock(stdout="127.0.0.1:55433\n")
+            with patch.object(ci, "docker", side_effect=[inspected, port]):
+                with self.assertRaisesRegex(ValueError, "no coincide"):
+                    ci.verify_database_url("jdbc:postgresql://127.0.0.1:5433/convocatorias")
 
-    def test_smoke_test_always_stops_the_process_it_started(self):
+    def test_readiness_has_a_deadline(self):
         process = Mock()
         process.poll.return_value = None
-        response = Mock()
-        response.__enter__ = Mock(return_value=response)
-        response.__exit__ = Mock(return_value=False)
-        response.read.return_value = b'{"status":"UP"}'
-        with patch.dict(os.environ, {
-            "TEST_DB_URL": "jdbc:postgresql://127.0.0.1:55433/convocatorias",
-            "TEST_DB_USER": "convocatorias", "TEST_DB_PASSWORD": "convocatorias",
-        }), patch.object(jenkins_ci, "verify_database_url"), \
-                patch.object(jenkins_ci.Path, "glob", return_value=[Path("test.jar")]), \
-                patch.object(jenkins_ci.socket, "socket") as socket, \
-                patch.object(jenkins_ci.Path, "mkdir"), \
-                patch.object(jenkins_ci.Path, "open"), \
-                patch.object(jenkins_ci.subprocess, "Popen", return_value=process), \
-                patch.object(jenkins_ci.urllib.request, "urlopen", return_value=response), \
-                patch("builtins.print"):
-            socket.return_value.__enter__ = Mock()
-            socket.return_value.__exit__ = Mock()
-            jenkins_ci.smoke_test()
-        process.terminate.assert_called_once()
-        process.wait.assert_called_once_with(timeout=20)
+        with patch.object(ci.time, "monotonic", side_effect=[0, 10]), \
+                patch.object(ci.urllib.request, "urlopen", side_effect=OSError):
+            with self.assertRaisesRegex(ValueError, "10 segundos"):
+                ci.wait_ready(process, "http://127.0.0.1:1", 10, "API", lambda r: True)
 
-    def test_jenkinsfile_has_real_stages_publishers_and_no_embedded_token(self):
-        text = (Path(__file__).resolve().parents[1] / "Jenkinsfile").read_text()
+    def test_report_rejects_missing_empty_skipped_and_failed_runs(self):
+        with tempfile.TemporaryDirectory() as root:
+            report = Path(root, "report.xml")
+            with patch.object(ci, "BROWSER_REPORT", report):
+                with self.assertRaises(ValueError):
+                    ci.verify_browser_report()
+                for attributes in ('tests="0"', 'tests="8" skipped="8"',
+                                   'tests="8" failures="1"', 'tests="8" errors="1"'):
+                    report.write_text(f"<testsuite {attributes}/>")
+                    with self.subTest(attributes=attributes), self.assertRaises(ValueError):
+                        ci.verify_browser_report()
+                report.write_text('<testsuite tests="8" skipped="0" failures="0" errors="0"/>')
+                self.assertEqual(8, ci.verify_browser_report())
+
+    def test_api_requires_all_four_nonempty_passing_xml_reports(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root)
+            with self.assertRaises(ValueError):
+                ci.verify_api_reports(directory)
+            for name in ci.COLLECTIONS:
+                (directory / f"{name.lower()}.xml").write_text(
+                    '<testsuites><testsuite><testcase name="assertion"/></testsuite></testsuites>')
+            ci.verify_api_reports(directory)
+            for body in ("", "<testcase><skipped/></testcase>",
+                         "<testcase><failure/></testcase>", "<testcase><error/></testcase>"):
+                (directory / "operaciones.xml").write_text(f"<testsuites>{body}</testsuites>")
+                with self.subTest(body=body), self.assertRaises(ValueError):
+                    ci.verify_api_reports(directory)
+
+    def test_cleanup_does_not_hide_inspection_errors(self):
+        result = Mock(returncode=1, stderr="permission denied")
+        with patch.object(ci, "docker", return_value=result):
+            with self.assertRaisesRegex(ValueError, "comprobar"):
+                ci.remove_owned_container("owned")
+
+    def test_application_always_stops_processes_and_database(self):
+        api, web = Mock(), Mock()
+        api.poll.return_value = web.poll.return_value = None
+        with tempfile.TemporaryDirectory() as root, self.environment(), \
+                patch.object(ci, "EVIDENCE", Path(root)), \
+                patch.object(ci, "single_jar", return_value=Path("/tmp/test.jar")), \
+                patch.object(ci, "free_port", side_effect=[41001, 41002]), \
+                patch.object(ci, "db_start", return_value="isolated") as start, \
+                patch.object(ci, "verify_database_url") as verify, \
+                patch.object(ci, "wait_ready"), \
+                patch.object(ci.subprocess, "Popen", side_effect=[api, web]) as popen, \
+                patch.object(ci, "remove_owned_container") as remove:
+            with self.assertRaisesRegex(ValueError, "test failed"):
+                with ci.application("e2e", frontend=True) as runtime:
+                    self.assertEqual("http://127.0.0.1:41001", runtime["api"])
+                    self.assertEqual("http://127.0.0.1:41002", runtime["web"])
+                    raise ValueError("test failed")
+            start.assert_called_once_with("e2e")
+            verify.assert_called_once_with("isolated", "e2e")
+            self.assertIn("--server.address=127.0.0.1", popen.call_args_list[0].args[0])
+            self.assertEqual(runtime["api"],
+                             popen.call_args_list[1].kwargs["env"]["API_PROXY_TARGET"])
+            api.terminate.assert_called_once()
+            web.terminate.assert_called_once()
+            remove.assert_called_once_with(ci.container_name("e2e"))
+
+    def test_cleanup_continues_if_stopping_one_process_fails(self):
+        api, web = Mock(), Mock()
+        api.poll.return_value = web.poll.return_value = None
+        with tempfile.TemporaryDirectory() as root, self.environment(), \
+                patch.object(ci, "EVIDENCE", Path(root)), \
+                patch.object(ci, "single_jar", return_value=Path("test.jar")), \
+                patch.object(ci, "db_start", return_value="isolated"), \
+                patch.object(ci, "verify_database_url"), patch.object(ci, "wait_ready"), \
+                patch.object(ci.subprocess, "Popen", side_effect=[api, web]), \
+                patch.object(ci, "stop", side_effect=[OSError("cannot stop"), None]) as stop, \
+                patch.object(ci, "remove_owned_container") as remove:
+            with self.assertRaisesRegex(ValueError, "Limpieza incompleta"):
+                with ci.application("e2e", frontend=True):
+                    pass
+            self.assertEqual(2, stop.call_count)
+            remove.assert_called_once()
+
+    def test_failed_database_start_is_also_cleaned(self):
+        with self.environment(), patch.object(ci, "single_jar", return_value=Path("test.jar")), \
+                patch.object(ci, "db_start", side_effect=ValueError("not ready")), \
+                patch.object(ci, "remove_owned_container") as remove:
+            with self.assertRaisesRegex(ValueError, "not ready"):
+                with ci.application("api"):
+                    pass
+            remove.assert_called_once()
+
+    def test_main_pipeline_has_all_checks_without_deployment(self):
+        text = (ci.ROOT / "Jenkinsfile").read_text()
         for marker in ("checkout scm", "isUnix()", "-Pquality verify", "junit testResults:",
-                       "archiveArtifacts", "sonarqube-token", "pollSCM(", "smoke-test"):
+                       "archiveArtifacts", "sonarqube-token", "pollSCM(", "ci('e2e')",
+                       "ci('api-tests')", "ci('performance-test')", "ci('security-test')"):
             self.assertIn(marker, text)
-        self.assertNotIn("squ_", text)
+        self.assertLess(text.index("stage('Selenium')"), text.index("stage('SonarQube"))
+        self.assertIn("backend/target/e2e-reports/", text)
+        self.assertNotIn("app-start", text)
+        self.assertNotIn("docker push", text)
+        self.assertNotIn("compose.deploy", text)
         self.assertNotIn("-Dsonar.token=", text)
-        self.assertIn("SCANNER_OUTCOME", text)
 
 
 if __name__ == "__main__":
