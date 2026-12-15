@@ -30,7 +30,7 @@ class TransactionBoundaryTest {
         var service =
                 new UseCaseConfiguration()
                         .services(
-                                mock(ServicesUseCases.Ports.class),
+                                mock(CalloutServicePorts.class),
                                 mock(EnrollmentRepository.class),
                                 mock(CalloutWorkflow.class),
                                 mock(ImageInspector.class),

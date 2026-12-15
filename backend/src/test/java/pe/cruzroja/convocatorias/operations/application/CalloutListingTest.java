@@ -175,8 +175,7 @@ class CalloutListingTest {
         var workflow = new CalloutWorkflow(repository, enrollments, context, null);
         var presentation = new CalloutPresentation(repository, enrollments, workflow, context);
         return new ServicesUseCases(
-                new ServicesUseCases.Ports(
-                        repository, repository, repository, repository, repository),
+                new CalloutServicePorts(repository, repository, repository, repository, repository),
                 enrollments,
                 workflow,
                 mock(ImageInspector.class),

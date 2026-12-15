@@ -63,7 +63,7 @@ class UseCasesTest {
         var repo = mock(CalloutRepository.class);
         var enrollments = mock(EnrollmentRepository.class);
         var useCase =
-                new ServicesUseCases(
+                CalloutFixture.services(
                         repo,
                         enrollments,
                         mock(CalloutWorkflow.class),
@@ -83,7 +83,7 @@ class UseCasesTest {
     void schedulePdfIsProtectedWithoutEvenReadingTheSchedule() {
         var repo = mock(CalloutRepository.class);
         var useCase =
-                new ServicesUseCases(
+                CalloutFixture.services(
                         repo,
                         mock(EnrollmentRepository.class),
                         mock(CalloutWorkflow.class),

@@ -18,7 +18,7 @@ final class CalloutPlanning extends UseCaseSupport {
     private final CalloutWorkflow workflow;
 
     CalloutPlanning(
-            ServicesUseCases.Ports ports,
+            CalloutServicePorts ports,
             EnrollmentRepository enrollments,
             CalloutWorkflow workflow,
             UseCaseEnvironment environment) {

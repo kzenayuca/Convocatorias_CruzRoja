@@ -111,18 +111,18 @@ public class UseCaseConfiguration {
     }
 
     @Bean
-    ServicesUseCases.Ports servicePorts(
+    CalloutServicePorts servicePorts(
             CalloutReadRepository reads,
             CalloutCommandRepository commands,
             CalloutEligibilityRepository eligibility,
             ServiceCodeRepository codes,
             CalloutPhotoRepository photos) {
-        return new ServicesUseCases.Ports(reads, commands, eligibility, codes, photos);
+        return new CalloutServicePorts(reads, commands, eligibility, codes, photos);
     }
 
     @Bean
     ServicesUseCases services(
-            ServicesUseCases.Ports r,
+            CalloutServicePorts r,
             EnrollmentRepository e,
             CalloutWorkflow w,
             ImageInspector i,
@@ -172,7 +172,7 @@ public class UseCaseConfiguration {
         var tx = runtime.transactions();
         var presentation = new CalloutPresentation(r, e, w, c);
         return services(
-                new ServicesUseCases.Ports(r, r, r, r, r),
+                new CalloutServicePorts(r, r, r, r, r),
                 e,
                 w,
                 i,

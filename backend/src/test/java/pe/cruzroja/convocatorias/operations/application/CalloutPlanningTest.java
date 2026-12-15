@@ -28,7 +28,7 @@ class CalloutPlanningTest {
         when(context.now()).thenReturn(now);
         planning =
                 new CalloutPlanning(
-                        new ServicesUseCases.Ports(
+                        new CalloutServicePorts(
                                 repository, repository, repository, repository, repository),
                         enrollments,
                         workflow,

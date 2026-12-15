@@ -25,37 +25,14 @@ public class ServicesUseCases extends UseCaseSupport {
     private final CalloutPresentation presentation;
     private final CalloutDocuments documents;
 
-    public ServicesUseCases(
-            CalloutRepository repository,
-            EnrollmentRepository enrollments,
-            CalloutWorkflow workflow,
-            MonthlyLedger ledger,
-            ImageInspector images,
-            UseCaseEnvironment environment) {
-        this(
-                new Ports(repository, repository, repository, repository, repository),
-                enrollments,
-                workflow,
-                images,
-                collaborators(repository, enrollments, workflow, ledger, environment),
-                environment);
-    }
-
     public record Collaborators(
             EnrollmentUseCases registration,
             ResponsibleManagement responsibleManagement,
             CalloutPresentation presentation,
             CalloutDocuments documents) {}
 
-    public record Ports(
-            CalloutReadRepository reads,
-            CalloutCommandRepository commands,
-            CalloutEligibilityRepository eligibility,
-            ServiceCodeRepository codes,
-            CalloutPhotoRepository photos) {}
-
     public ServicesUseCases(
-            Ports ports,
+            CalloutServicePorts ports,
             EnrollmentRepository enrollments,
             CalloutWorkflow workflow,
             ImageInspector images,
@@ -73,24 +50,6 @@ public class ServicesUseCases extends UseCaseSupport {
         this.responsibleManagement = collaborators.responsibleManagement();
         this.presentation = collaborators.presentation();
         this.documents = collaborators.documents();
-    }
-
-    private static Collaborators collaborators(
-            CalloutRepository repository,
-            EnrollmentRepository enrollments,
-            CalloutWorkflow workflow,
-            MonthlyLedger ledger,
-            UseCaseEnvironment environment) {
-        var context = environment.context();
-        var notifications = environment.notifications();
-        var presentation = new CalloutPresentation(repository, enrollments, workflow, context);
-        return new Collaborators(
-                new EnrollmentUseCases(repository, enrollments, workflow, context, notifications),
-                new ResponsibleManagement(
-                        repository, enrollments, workflow, ledger, context, notifications),
-                presentation,
-                new CalloutDocuments(
-                        repository, presentation, workflow, enrollments, context, notifications));
     }
 
     public record Callout(

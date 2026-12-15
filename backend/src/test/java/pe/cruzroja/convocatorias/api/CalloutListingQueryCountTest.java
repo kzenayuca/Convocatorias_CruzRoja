@@ -20,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 import pe.cruzroja.convocatorias.membership.infrastructure.JdbcVolunteerEligibility;
 import pe.cruzroja.convocatorias.operations.application.CalloutPresentation;
+import pe.cruzroja.convocatorias.operations.application.CalloutServicePorts;
 import pe.cruzroja.convocatorias.operations.application.CalloutWorkflow;
 import pe.cruzroja.convocatorias.operations.application.ServicesUseCases;
 import pe.cruzroja.convocatorias.operations.infrastructure.JdbcCalloutRepository;
@@ -95,8 +96,7 @@ class CalloutListingQueryCountTest {
         var workflow = new CalloutWorkflow(repository, enrollments, context, null);
         var presentation = new CalloutPresentation(repository, enrollments, workflow, context);
         return new ServicesUseCases(
-                new ServicesUseCases.Ports(
-                        repository, repository, repository, repository, repository),
+                new CalloutServicePorts(repository, repository, repository, repository, repository),
                 enrollments,
                 workflow,
                 null,
